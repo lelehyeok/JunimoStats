@@ -1049,6 +1049,47 @@ select option:checked {
   color: #fff9ea;
 }
 
+.gift-autocomplete {
+  position: relative;
+  flex: 1;
+  width: 100%;
+}
+
+.gift-autocomplete input {
+  width: 100%;
+}
+
+.gift-autocomplete-menu {
+  display: none;
+  list-style: none;
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  width: 100%;
+  max-height: 210px;
+  overflow-y: auto;
+  background: var(--parchment);
+  border: 2px solid var(--wood-dark);
+  box-shadow: 0 6px 14px rgba(45, 20, 5, 0.35);
+  z-index: 30;
+}
+
+.gift-autocomplete.open .gift-autocomplete-menu {
+  display: block;
+}
+
+.gift-autocomplete-menu li {
+  padding: 0.3rem 0.55rem;
+  font-family: var(--font-pixel);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.gift-autocomplete-menu li:hover {
+  background: var(--accent);
+  color: #fff9ea;
+}
+
 /* =========================================
    RESPONSIVO
    ========================================= */

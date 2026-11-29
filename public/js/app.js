@@ -1000,6 +1000,61 @@ document.addEventListener('keydown', (e) => {
 processSelectSummary.addEventListener('change', (e) => syncProcessSelect(e.target.value));
 processSelectEcon.addEventListener('change', (e) => syncProcessSelect(e.target.value));
 
+//Lista de regalos desplegada hacia abajo
+(function setupGiftDropdown() {
+  const input = document.getElementById('item-tag-input');
+  const addBtn = document.getElementById('add-tag-btn');
+  if (!input) return;
+
+  const datalist = document.getElementById(input.getAttribute('list'));
+  if (!datalist) return;
+
+  input.removeAttribute('list');
+  input.setAttribute('autocomplete', 'off');
+
+  const wrap = document.createElement('div');
+  wrap.className = 'gift-autocomplete';
+
+  const menu = document.createElement('ul');
+  menu.className = 'gift-autocomplete-menu';
+
+  input.parentNode.insertBefore(wrap, input);
+  wrap.appendChild(input);
+  wrap.appendChild(menu);
+
+  function showMenu() {
+    const query = input.value.trim().toLowerCase();
+    let html = '';
+
+    for (let i = 0; i < datalist.options.length; i++) {
+      const val = datalist.options[i].value;
+      if (!query || val.toLowerCase().indexOf(query) !== -1) {
+        html += '<li>' + val + '</li>';
+      }
+    }
+
+    menu.innerHTML = html;
+    wrap.classList.toggle('open', html !== '');
+  }
+
+  menu.addEventListener('click', (e) => {
+    if (e.target.tagName !== 'LI') return;
+    e.stopPropagation();
+    input.value = e.target.textContent;
+    wrap.classList.remove('open');
+    if (addBtn) addBtn.click();
+  });
+
+  input.addEventListener('focus', showMenu);
+  input.addEventListener('input', showMenu);
+  input.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showMenu();
+  });
+
+  document.addEventListener('click', () => wrap.classList.remove('open'));
+})();
+
 // Inicializar
 renderSkillDropdowns();
 // NUEVO: espera a que lleguen los cultivos y los aldeanos de la API antes de pintar la
