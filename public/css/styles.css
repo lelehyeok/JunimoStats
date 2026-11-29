@@ -986,6 +986,70 @@ body {
 }
 
 /* =========================================
+   DESPLEGABLES UNIFICADOS HACIA ABAJO
+   ========================================= */
+select,
+select::picker(select) {
+  appearance: base-select;
+}
+
+select {
+  border-radius: 0;
+  min-height: 0;
+  align-items: center;
+  cursor: pointer;
+}
+
+select::picker-icon {
+  color: var(--text-main);
+  font-size: 0.75rem;
+  transition: transform 0.15s ease;
+}
+
+select:open::picker-icon {
+  transform: rotate(180deg);
+}
+
+select::picker(select) {
+  min-width: anchor-size(width);
+  max-height: 210px;
+  overflow-y: auto;
+  margin-top: 3px;
+  padding: 0;
+  top: anchor(bottom);
+  left: anchor(left);
+  position-try-fallbacks: none;
+  background: var(--parchment);
+  border: 2px solid var(--wood-dark);
+  border-radius: 0;
+  box-shadow: 0 6px 14px rgba(45, 20, 5, 0.35);
+  color: var(--text-main);
+  font-family: var(--font-pixel);
+  font-size: 1.2rem;
+}
+
+select option {
+  padding: 0.3rem 0.55rem;
+  background: var(--parchment);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+select option::checkmark {
+  display: none;
+}
+
+select option:hover,
+select option:focus {
+  background: var(--slot-bg);
+}
+
+select option:checked {
+  background: var(--accent);
+  color: #fff9ea;
+}
+
+/* =========================================
    RESPONSIVO
    ========================================= */
 @media (max-width: 1024px) {
