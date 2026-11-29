@@ -1049,6 +1049,9 @@ select option:checked {
   color: #fff9ea;
 }
 
+/* =========================================
+   LISTA DE SUGERENCIAS (BUSCADOR DE REGALOS)
+   ========================================= */
 .gift-autocomplete {
   position: relative;
   flex: 1;
@@ -1057,6 +1060,31 @@ select option:checked {
 
 .gift-autocomplete input {
   width: 100%;
+  background: var(--parchment);
+  box-shadow: none;
+  border-radius: 0;
+  outline: none;
+  padding: 0.2rem 1.8rem 0.2rem 0.55rem;
+}
+
+/* Flecha igual a la de los select */
+.gift-autocomplete::after {
+  content: "";
+  position: absolute;
+  right: 0.65rem;
+  top: 50%;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--text-main);
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: transform 0.15s ease;
+}
+
+.gift-autocomplete.open::after {
+  transform: translateY(-50%) rotate(180deg);
 }
 
 .gift-autocomplete-menu {
@@ -1070,6 +1098,7 @@ select option:checked {
   overflow-y: auto;
   background: var(--parchment);
   border: 2px solid var(--wood-dark);
+  border-radius: 0;
   box-shadow: 0 6px 14px rgba(45, 20, 5, 0.35);
   z-index: 30;
 }
@@ -1080,12 +1109,21 @@ select option:checked {
 
 .gift-autocomplete-menu li {
   padding: 0.3rem 0.55rem;
+  background: var(--parchment);
+  color: var(--text-main);
   font-family: var(--font-pixel);
   font-size: 1.2rem;
   cursor: pointer;
 }
 
-.gift-autocomplete-menu li:hover {
+.gift-autocomplete-menu li:hover,
+.gift-autocomplete-menu li.is-active {
+  background: var(--slot-bg);
+  color: var(--text-main);
+}
+
+.gift-autocomplete-menu li:active,
+.gift-autocomplete-menu li.is-selected {
   background: var(--accent);
   color: #fff9ea;
 }
