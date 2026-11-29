@@ -64,6 +64,7 @@ function adaptVillager(apiVillager) {
     name: apiVillager.name.es,
     birthday: apiVillager.birthday,
     socialTab: apiVillager.socialTab,
+    canBeRomanced: apiVillager.canBeRomanced, // NUEVO: se usa para el máximo de corazones
     loves: apiVillager.loves.map((gift) => ({ itemId: gift.itemId, name: gift.name.es }))
   };
 }
@@ -89,7 +90,7 @@ function normalizeText(text) {
   return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
-// NUEVO: llena con los aldeanos visibles el selector de la calculadora de corazones y el
+// Llena con los aldeanos visibles el selector de la calculadora de corazones y el
 // de la red de gustos compartidos.
 function populateVillagerSelect() {
   ['calc-villager', 'shared-villager-select'].forEach((id) => {
@@ -316,7 +317,10 @@ const state = {
   chestItems: ['Café', 'Amatista', 'Queso de cabra'],
   // Claves de los aldeanos que la partida cargada dice que ya conoces
   // (null = no hay partida cargada, no se filtra nada).
-  metVillagers: null
+  metVillagers: null,
+  // NUEVO: puntos y relación (Friendly, Dating, Married) de cada aldeano según la partida
+  // cargada, ej. { Abigail: { points: 2749, status: 'Dating' } }. null = no hay partida.
+  friendship: null
 };
 
 // =========================================
@@ -395,7 +399,19 @@ saveFileInput.addEventListener('change', (e) => {
       state.metVillagers = friendshipNode
         ? new Set([...xml.querySelectorAll('player > friendshipData > item > key > string')].map((n) => n.textContent))
         : null;
+      // NUEVO: guarda los puntos y la relación de cada aldeano, y rellena los corazones
+      // actuales de la calculadora con los de la partida.
+      state.friendship = friendshipNode
+        ? Object.fromEntries([...xml.querySelectorAll('player > friendshipData > item')].map((item) => [
+            item.querySelector('key > string').textContent,
+            {
+              points: Number(item.querySelector('value > Friendship > Points').textContent),
+              status: item.querySelector('value > Friendship > Status')?.textContent ?? null
+            }
+          ]))
+        : null;
       populateVillagerSelect();
+      fillHeartsFromSave();
       syncAllViews();
     } catch {
       saveFileName.textContent = `Cargado: ${file.name} (listo para backend)`;
@@ -656,10 +672,10 @@ function renderRelations() {
     document.getElementById('kpi-next-bday-sub').textContent = '';
   }
 
-  renderSharedTastes(); // NUEVO: la red de gustos compartidos ahora se dibuja aparte
+  renderSharedTastes(); // La red de gustos compartidos ahora se dibuja aparte
 }
 
-// NUEVO: red de gustos compartidos del aldeano elegido en su selector. Muestra solo los
+// Red de gustos compartidos del aldeano elegido en su selector. Muestra solo los
 // regalos que él ama y que también aman otros aldeanos visibles, de más a menos compartido.
 function renderSharedTastes() {
   const select = document.getElementById('shared-villager-select');
@@ -694,7 +710,7 @@ function renderSharedTastes() {
     : `<p class="dep-empty">Ningún regalo de ${chosen.name} lo ama otro aldeano visible.</p>`;
 }
 
-// NUEVO: al cambiar de aldeano se vuelve a dibujar la red de gustos compartidos.
+// Al cambiar de aldeano se vuelve a dibujar la red de gustos compartidos.
 const sharedVillagerSelect = document.getElementById('shared-villager-select');
 if (sharedVillagerSelect) sharedVillagerSelect.addEventListener('change', renderSharedTastes);
 
@@ -717,23 +733,96 @@ document.getElementById('item-tag-input').addEventListener('keydown', (e) => {
   }
 });
 
-function updateHeartCalculator() {
-  const current = Number(document.getElementById('calc-current-hearts').value) || 0;
-  const target = Number(document.getElementById('calc-target-hearts').value) || 8;
-  const ptsPerGift = Number(document.getElementById('calc-gift-tier').value) || 80;
-  const out = document.getElementById('heart-calc-text');
-
-  if (target <= current) {
-    out.textContent = 'Ya alcanzaste esa meta de corazones.';
-    return;
-  }
-  const neededPts = (target - current) * 250;
-  const totalGifts = Math.ceil(neededPts / ptsPerGift);
-  const weeks = Math.ceil(totalGifts / 2);
-  out.textContent = `Necesitas ${neededPts} puntos: aprox. ${totalGifts} regalos (${weeks} semanas dando 2 regalos/semana).`;
+// NUEVO: máximo de corazones con un aldeano según la relación: casados 14, en citas 10;
+// con simple amistad, 8 si se puede romancear (hasta darle el ramo) y 10 si no.
+function getHeartCap(villager, status) {
+  if (status === 'Married') return 14;
+  if (status === 'Dating') return 10;
+  return villager.canBeRomanced ? 8 : 10;
 }
 
-['calc-villager', 'calc-current-hearts', 'calc-target-hearts', 'calc-gift-tier'].forEach((id) => {
+// NUEVO: devuelve los puntos y la relación que la partida guarda de ese aldeano, o null.
+function getSavedFriendship(villager) {
+  return villager && state.friendship ? state.friendship[villager.key] || null : null;
+}
+
+// NUEVO: si hay partida cargada, llena los corazones actuales con los puntos reales del
+// aldeano elegido en la calculadora. Guarda los puntos exactos mientras no los edites.
+function fillHeartsFromSave() {
+  const villager = villagers.find((v) => v.key === document.getElementById('calc-villager').value);
+  const saved = getSavedFriendship(villager);
+  const currentInput = document.getElementById('calc-current-hearts');
+  if (saved) {
+    currentInput.value = Math.floor(saved.points / 250);
+    currentInput.dataset.points = saved.points;
+  } else {
+    delete currentInput.dataset.points;
+  }
+}
+
+// NUEVO (modificada): ahora usa al aldeano elegido: respeta su máximo de corazones, usa los
+// puntos exactos de la partida y sugiere regalos que ama.
+function updateHeartCalculator() {
+  const villager = villagers.find((v) => v.key === document.getElementById('calc-villager').value);
+  const saved = getSavedFriendship(villager);
+  const cap = villager ? getHeartCap(villager, saved && saved.status) : 10;
+
+  const currentInput = document.getElementById('calc-current-hearts');
+  const targetInput = document.getElementById('calc-target-hearts');
+  currentInput.max = cap;
+  targetInput.max = cap;
+
+  const ptsPerGift = Number(document.getElementById('calc-gift-tier').value) || 80;
+  const wantedTarget = Number(targetInput.value) || 8;
+  const target = Math.min(wantedTarget, cap);
+  const currentPts = currentInput.dataset.points
+    ? Number(currentInput.dataset.points)
+    : (Number(currentInput.value) || 0) * 250;
+  const out = document.getElementById('heart-calc-text');
+  const lines = [];
+
+  if (saved) {
+    lines.push(`Según tu partida tienes ${saved.points} puntos (${Math.floor(saved.points / 250)} corazones).`);
+  }
+
+  const neededPts = target * 250 - currentPts;
+  if (neededPts <= 0) {
+    lines.push('Ya alcanzaste esa meta de corazones.');
+  } else {
+    const totalGifts = Math.ceil(neededPts / ptsPerGift);
+    const weeks = Math.ceil(totalGifts / 2);
+    lines.push(`Necesitas ${neededPts} puntos: aprox. ${totalGifts} regalos (${weeks} ${weeks === 1 ? 'semana' : 'semanas'} dando 2 regalos/semana).`);
+  }
+
+  if (villager && wantedTarget > cap) {
+    const hint = villager.canBeRomanced && cap === 8
+      ? ' Para pasar de 8 necesitas darle el ramo (con él llegas a 10) y casarte para llegar a 14.'
+      : '';
+    lines.push(`Con ${villager.name} el máximo ahora es ${cap} corazones.${hint}`);
+  }
+
+  if (villager) {
+    const ideas = villager.loves
+      .filter((gift) => !UNIVERSAL_LOVE_IDS.has(gift.itemId))
+      .slice(0, 6)
+      .map((gift) => gift.name);
+    if (ideas.length > 0) lines.push(`Regalos que ama: ${ideas.join(', ')}.`);
+  }
+
+  out.innerHTML = lines.join('<br>');
+}
+
+// NUEVO: al cambiar de aldeano se rellenan los corazones con los de la partida; si escribes
+// los corazones a mano, se dejan de usar los puntos exactos de la partida.
+document.getElementById('calc-villager').addEventListener('input', () => {
+  fillHeartsFromSave();
+  updateHeartCalculator();
+});
+document.getElementById('calc-current-hearts').addEventListener('input', () => {
+  delete document.getElementById('calc-current-hearts').dataset.points;
+  updateHeartCalculator();
+});
+['calc-target-hearts', 'calc-gift-tier'].forEach((id) => {
   document.getElementById(id).addEventListener('input', updateHeartCalculator);
 });
 
