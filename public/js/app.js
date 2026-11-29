@@ -8,9 +8,14 @@ const SEASON_NAMES = {
   winter: 'Invierno'
 };
 
+// =========================================
+// CATÁLOGO DE CULTIVOS
+// NUEVO: los cultivos vienen de la API (/api/crops) en vez de estar escritos a mano.
+// =========================================
+// NUEVO: lista donde se guardan los cultivos que llegan de la API.
 let cropsCatalog = [];
 
-// Traduce un cultivo de la API a la forma que usa el resto del código.
+// NUEVO: traduce un cultivo de la API a la forma que usa el resto del código (el -1 de rebrote pasa a 0).
 function adaptCrop(apiCrop) {
   const typeByCategory = { '-75': 'veg', '-79': 'fruit' };
   return {
@@ -26,31 +31,83 @@ function adaptCrop(apiCrop) {
   };
 }
 
+// NUEVO: pide los cultivos a la API una sola vez y se queda con los que se compran con oro.
 async function loadCrops() {
   const response = await fetch('/api/crops');
   if (!response.ok) throw new Error(`La API respondió ${response.status}`);
   const apiCrops = await response.json();
   // Solo los que se compran con oro: la simulación trata de invertir oro en semillas.
+  // NUEVO: ordena los cultivos alfabéticamente por su nombre en español.
   cropsCatalog = apiCrops
-  .filter((c) => c.seedPrice !== null)
-  .map(adaptCrop)
-  .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    .filter((c) => c.seedPrice !== null)
+    .map(adaptCrop)
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
+// NUEVO: devuelve los cultivos de una estación.
 function getSeasonCrops(season) {
   return cropsCatalog.filter((c) => c.seasons.includes(season));
 }
 
-const VILLAGERS = [
-  { name: 'Abigail', birthday: { season: 'fall', day: 13 }, loves: ['Amatista', 'Calabaza', 'Pastel de chocolate', 'Pez globo'] },
-  { name: 'Haley', birthday: { season: 'spring', day: 14 }, loves: ['Girasol', 'Coco', 'Pastel rosa', 'Ensalada de frutas'] },
-  { name: 'Harvey', birthday: { season: 'winter', day: 14 }, loves: ['Café', 'Vino', 'Encurtidos', 'Aceite de trufa'] },
-  { name: 'Leah', birthday: { season: 'winter', day: 23 }, loves: ['Queso de cabra', 'Ensalada', 'Vino', 'Trufa'] },
-  { name: 'Sebastian', birthday: { season: 'winter', day: 10 }, loves: ['Lágrima helada', 'Sashimi', 'Obsidiana', 'Huevo sombrío'] },
-  { name: 'Shane', birthday: { season: 'spring', day: 20 }, loves: ['Cerveza', 'Pizza', 'Chile picante', 'Pimientos rellenos'] },
-  { name: 'Emily', birthday: { season: 'spring', day: 27 }, loves: ['Amatista', 'Esmeralda', 'Lana', 'Tela'] },
-  { name: 'Clint', birthday: { season: 'winter', day: 26 }, loves: ['Amatista', 'Esmeralda', 'Lingote de oro', 'Topacio'] }
-];
+// NUEVO: lista de aldeanos que llega de la API (/api/villagers). Cada regalo trae su ID
+// y su nombre en español.
+let villagers = [];
+
+// NUEVO: los 5 regalos que casi todos aman; se excluyen de la red de gustos compartidos
+// porque conectarían a todos con todos.
+const UNIVERSAL_LOVE_IDS = new Set(['74', '446', '797', '373', '279']);
+
+// NUEVO: traduce un aldeano de la API a la forma que usa el resto del código.
+function adaptVillager(apiVillager) {
+  return {
+    key: apiVillager.key,
+    name: apiVillager.name.es,
+    birthday: apiVillager.birthday,
+    socialTab: apiVillager.socialTab,
+    loves: apiVillager.loves.map((gift) => ({ itemId: gift.itemId, name: gift.name.es }))
+  };
+}
+
+// NUEVO: pide los aldeanos a la API (ya vienen ordenados por nombre).
+async function loadVillagers() {
+  const response = await fetch('/api/villagers'); // la API ya los manda ordenados por nombre
+  if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+  const apiVillagers = await response.json();
+  villagers = apiVillagers.map(adaptVillager);
+}
+
+// NUEVO: devuelve los aldeanos que se muestran: los que el juego muestra siempre y los que
+// ya conoces según la partida cargada. Sin partida cargada se muestran todos.
+function getVisibleVillagers() {
+  return villagers.filter(
+    (v) => state.metVillagers === null || v.socialTab === 'AlwaysShown' || state.metVillagers.has(v.key)
+  );
+}
+
+// NUEVO: pasa el texto a minúsculas y sin acentos, para que "cafe" encuentre "Café".
+function normalizeText(text) {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+// NUEVO: llena el selector de la calculadora de corazones con los aldeanos visibles.
+function populateVillagerSelect() {
+  const select = document.getElementById('calc-villager');
+  const previous = select.value;
+  select.innerHTML = getVisibleVillagers().map((v) => `
+    <option value="${v.key}">${v.name} (Cumple: ${SEASON_NAMES[v.birthday.season]} ${v.birthday.day})</option>
+  `).join('');
+  if ([...select.options].some((option) => option.value === previous)) {
+    select.value = previous; // conserva la elección si el aldeano sigue en la lista
+  }
+}
+
+// NUEVO: llena la lista de sugerencias del buscador de regalos con los nombres oficiales.
+function populateGiftOptions() {
+  const names = [...new Set(villagers.flatMap((v) => v.loves.map((gift) => gift.name)))]
+    .sort((a, b) => a.localeCompare(b, 'es'));
+  document.getElementById('gift-options').innerHTML =
+    names.map((name) => `<option value="${name}"></option>`).join('');
+}
 
 const CC_ITEMS = [
   {
@@ -233,9 +290,8 @@ const state = {
     fishing: { lv5: null, lv10: null },
     combat: { lv5: null, lv10: null }
   },
-  //antes los ids eran 'parsnip', 'cranberries'... Ahora son los IDs
-  // reales de semilla que devuelve la API. Invierno queda vacío porque casi no hay
-  // semillas que se compren con oro.
+  // NUEVO: los cultivos de ejemplo usan los IDs reales de semilla de la API. Invierno
+  // empieza vacío porque casi no hay semillas que se compren con oro.
   activeCropsBySeason: {
     spring: [
       { id: '472', qty: 30 }, // Chirivía
@@ -253,7 +309,10 @@ const state = {
     ],
     winter: []
   },
-  chestItems: ['Café', 'Amatista', 'Queso de cabra']
+  chestItems: ['Café', 'Amatista', 'Queso de cabra'],
+  // NUEVO: claves de los aldeanos que la partida cargada dice que ya conoces
+  // (null = no hay partida cargada, no se filtra nada).
+  metVillagers: null
 };
 
 // =========================================
@@ -327,6 +386,12 @@ saveFileInput.addEventListener('change', (e) => {
         state.day = Math.min(28, Math.max(1, Number(dayNode.textContent)));
         dayInput.value = state.day;
       }
+      // NUEVO: lee de la partida los aldeanos que ya conoces y rehace el selector de corazones.
+      const friendshipNode = xml.querySelector('player > friendshipData');
+      state.metVillagers = friendshipNode
+        ? new Set([...xml.querySelectorAll('player > friendshipData > item > key > string')].map((n) => n.textContent))
+        : null;
+      populateVillagerSelect();
       syncAllViews();
     } catch {
       saveFileName.textContent = `Cargado: ${file.name} (listo para backend)`;
@@ -348,7 +413,7 @@ function calcCropMetrics(crop, qty) {
     effectiveGrow = Math.max(1, Math.floor(crop.growDays * 0.9));
   }
 
-  // barril y tarro solo aplican a frutas y verduras; el resto se vende crudo.
+  // NUEVO: barril y tarro solo aplican a frutas y verduras; el resto se vende crudo.
   const canProcess = crop.type === 'fruit' || crop.type === 'veg';
   const processType = canProcess ? state.processType : 'raw';
 
@@ -373,11 +438,10 @@ function calcCropMetrics(crop, qty) {
   }
 
   const totalCost = crop.seedCost * qty;
-  // ahora se multiplica por las piezas que da cada cosecha (yieldPerHarvest),
-  // en vez de esconderlas dentro del precio de venta como hacía el catálogo antiguo.
+  // NUEVO: multiplica por las piezas que da cada cosecha (yieldPerHarvest).
   const totalRevenue = unitSell * harvests * crop.yieldPerHarvest * qty;
   const totalProfit = canHarvest ? totalRevenue - totalCost : -totalCost;
-  // lo mismo en la rentabilidad por día.
+  // NUEVO: lo mismo en la rentabilidad por día.
   const profitPerDay = canHarvest
     ? Number(((unitSell * harvests * crop.yieldPerHarvest - crop.seedCost) / Math.max(1, daysRemaining)).toFixed(1))
     : 0;
@@ -396,7 +460,7 @@ function calcCropMetrics(crop, qty) {
 
 function populateCropSelect() {
   const select = document.getElementById('crop-select');
-  const allowed = getSeasonCrops(state.season); // antes CROPS_CATALOG[state.season] || []
+  const allowed = getSeasonCrops(state.season); // NUEVO: cultivos de la estación, desde la API
   select.innerHTML = allowed
     .map((c) => `<option value="${c.id}">${c.name} (${c.seedCost}g · ${c.growDays}d)</option>`)
     .join('');
@@ -404,7 +468,7 @@ function populateCropSelect() {
 
 function renderEconomyTable() {
   const tbody = document.getElementById('active-crops-tbody');
-  const catalog = getSeasonCrops(state.season); // antes CROPS_CATALOG[state.season] || []
+  const catalog = getSeasonCrops(state.season); // NUEVO: cultivos de la estación, desde la API
   const activeList = state.activeCropsBySeason[state.season] || [];
   const daysLeft = 28 - state.day;
 
@@ -412,7 +476,7 @@ function renderEconomyTable() {
   document.getElementById('econ-season-pill').textContent = `Solo cultivos de ${SEASON_NAMES[state.season]}`;
 
   if (activeList.length === 0) {
-    //  mensaje especial en invierno, porque casi no hay semillas que comprar con oro.
+    // NUEVO: mensaje especial en invierno, porque casi no hay semillas que comprar con oro.
     const emptyMessage = state.season === 'winter'
       ? 'En invierno casi no hay semillas que comprar con oro (solo el higo chumbo); las demás se consiguen por trueque.'
       : 'No hay cultivos agregados para esta estación.';
@@ -487,7 +551,7 @@ function drawScatterChart() {
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  const catalog = getSeasonCrops(state.season); //  antes CROPS_CATALOG[state.season] || []
+  const catalog = getSeasonCrops(state.season); // NUEVO: cultivos de la estación, desde la API
   const activeList = state.activeCropsBySeason[state.season] || [];
   const points = activeList
     .map((entry) => {
@@ -536,6 +600,9 @@ function drawScatterChart() {
 // =========================================
 // 4. RELACIONES: COFRE INVERSO, CALCULADORA Y GRAFO
 // =========================================
+// NUEVO (modificada): ahora usa los aldeanos visibles que llegan de la API, compara los
+// regalos sin importar acentos ni mayúsculas, no truena si la lista está vacía y deja fuera
+// los regalos universales de la red de gustos compartidos.
 function renderRelations() {
   const tagsBox = document.getElementById('selected-items');
   const resultsBox = document.getElementById('villager-results');
@@ -552,10 +619,11 @@ function renderRelations() {
     });
   });
 
-  const normalized = state.chestItems.map((i) => i.toLowerCase());
-  const matches = VILLAGERS.map((v) => {
-    const loved = v.loves.filter((gift) => normalized.includes(gift.toLowerCase()));
-    return { name: v.name, loved };
+  const visible = getVisibleVillagers();
+  const normalized = state.chestItems.map(normalizeText);
+  const matches = visible.map((v) => {
+    const loved = v.loves.filter((gift) => normalized.includes(normalizeText(gift.name)));
+    return { name: v.name, loved: loved.map((gift) => gift.name) };
   }).filter((m) => m.loved.length > 0);
 
   const cardsHtml = matches.length
@@ -571,21 +639,27 @@ function renderRelations() {
   summaryBox.innerHTML = cardsHtml;
 
   // Actualizar KPI de próximo cumpleaños en la estación
-  const seasonBdays = VILLAGERS
+  const seasonBdays = visible
     .filter((v) => v.birthday.season === state.season && v.birthday.day >= state.day)
     .sort((a, b) => a.birthday.day - b.birthday.day);
-  const nextBday = seasonBdays[0] || VILLAGERS[0];
-  document.getElementById('kpi-next-bday').textContent =
-    `${nextBday.name} (Día ${nextBday.birthday.day})`;
-  document.getElementById('kpi-next-bday-sub').textContent =
-    `Ama: ${nextBday.loves.slice(0, 2).join(', ')}`;
+  const nextBday = seasonBdays[0] || visible[0];
+  if (nextBday) {
+    document.getElementById('kpi-next-bday').textContent =
+      `${nextBday.name} (Día ${nextBday.birthday.day})`;
+    document.getElementById('kpi-next-bday-sub').textContent =
+      `Ama: ${nextBday.loves.slice(0, 2).map((gift) => gift.name).join(', ')}`;
+  } else {
+    document.getElementById('kpi-next-bday').textContent = '—';
+    document.getElementById('kpi-next-bday-sub').textContent = '';
+  }
 
   // Red de gustos compartidos
   const sharedMap = {};
-  VILLAGERS.forEach((v) => {
+  visible.forEach((v) => {
     v.loves.forEach((gift) => {
-      if (!sharedMap[gift]) sharedMap[gift] = [];
-      sharedMap[gift].push(v.name);
+      if (UNIVERSAL_LOVE_IDS.has(gift.itemId)) return;
+      if (!sharedMap[gift.name]) sharedMap[gift.name] = [];
+      sharedMap[gift.name].push(v.name);
     });
   });
   const sharedGrid = document.getElementById('shared-tastes-grid');
@@ -928,13 +1002,19 @@ processSelectEcon.addEventListener('change', (e) => syncProcessSelect(e.target.v
 
 // Inicializar
 renderSkillDropdowns();
-
-// los cultivos de la API, y si el servidor falla se avisa en la tabla sin romper el resto.
-loadCrops()
-  .then(() => syncAllViews())
+// NUEVO: espera a que lleguen los cultivos y los aldeanos de la API antes de pintar la
+// página; si el servidor falla, avisa en la tabla y en los resultados sin romper el resto.
+Promise.all([loadCrops(), loadVillagers()])
+  .then(() => {
+    populateVillagerSelect();
+    populateGiftOptions();
+    syncAllViews();
+  })
   .catch((error) => {
-    console.error('No se pudo cargar el catálogo de cultivos:', error);
+    console.error('No se pudieron cargar los datos del juego:', error);
     syncAllViews();
     document.getElementById('active-crops-tbody').innerHTML =
       '<tr><td colspan="9">No se pudo cargar el catálogo de cultivos. Revisa que el servidor esté funcionando.</td></tr>';
+    document.getElementById('villager-results').innerHTML =
+      '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
   });

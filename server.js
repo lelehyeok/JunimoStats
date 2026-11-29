@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import cropRoutes from './routes/cropRoutes.js';
+import villagerRoutes from './routes/villagerRoutes.js';
 
 dotenv.config();
 
@@ -52,6 +53,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/crops', cropRoutes);
+app.use('/api/villagers', villagerRoutes);
 
 if (process.env.NODE_ENV !== 'production') {
   connectDB()
@@ -65,5 +67,6 @@ if (process.env.NODE_ENV !== 'production') {
       console.error('Error al conectar a la base de datos:', error);
     });
 }
+
 
 export default app;
