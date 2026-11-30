@@ -64,7 +64,7 @@ function adaptVillager(apiVillager) {
     name: apiVillager.name.es,
     birthday: apiVillager.birthday,
     socialTab: apiVillager.socialTab,
-    canBeRomanced: apiVillager.canBeRomanced, // NUEVO: se usa para el máximo de corazones
+    canBeRomanced: apiVillager.canBeRomanced, // Se usa para el máximo de corazones
     loves: apiVillager.loves.map((gift) => ({ itemId: gift.itemId, name: gift.name.es }))
   };
 }
@@ -318,7 +318,7 @@ const state = {
   // Claves de los aldeanos que la partida cargada dice que ya conoces
   // (null = no hay partida cargada, no se filtra nada).
   metVillagers: null,
-  // NUEVO: puntos y relación (Friendly, Dating, Married) de cada aldeano según la partida
+  // Puntos y relación (Friendly, Dating, Married) de cada aldeano según la partida
   // cargada, ej. { Abigail: { points: 2749, status: 'Dating' } }. null = no hay partida.
   friendship: null
 };
@@ -363,6 +363,28 @@ const saveFileInput = document.getElementById('save-file-input');
 const saveFileName = document.getElementById('save-file-name');
 const farmDisplayName = document.getElementById('farm-display-name');
 
+// NUEVO: botón "Copiar ruta" de la ayuda para encontrar la partida. Copia al portapapeles la
+// ruta donde Windows guarda las partidas y avisa cuando termina; si el navegador no deja
+// copiar, deja la ruta seleccionada para que se copie con Ctrl+C.
+const copySavePathBtn = document.getElementById('copy-save-path-btn');
+if (copySavePathBtn) {
+  copySavePathBtn.addEventListener('click', async () => {
+    const pathElement = document.getElementById('save-path-text');
+    try {
+      await navigator.clipboard.writeText(pathElement.textContent);
+      copySavePathBtn.textContent = '¡Copiada!';
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(pathElement);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copySavePathBtn.textContent = 'Copia con Ctrl+C';
+    }
+    setTimeout(() => { copySavePathBtn.textContent = 'Copiar ruta'; }, 2000);
+  });
+}
+
 saveFileInput.addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -399,7 +421,7 @@ saveFileInput.addEventListener('change', (e) => {
       state.metVillagers = friendshipNode
         ? new Set([...xml.querySelectorAll('player > friendshipData > item > key > string')].map((n) => n.textContent))
         : null;
-      // NUEVO: guarda los puntos y la relación de cada aldeano, y rellena los corazones
+      // Guarda los puntos y la relación de cada aldeano, y rellena los corazones
       // actuales de la calculadora con los de la partida.
       state.friendship = friendshipNode
         ? Object.fromEntries([...xml.querySelectorAll('player > friendshipData > item')].map((item) => [
@@ -733,20 +755,22 @@ document.getElementById('item-tag-input').addEventListener('keydown', (e) => {
   }
 });
 
-// NUEVO: máximo de corazones con un aldeano según la relación: casados 14, en citas 10;
-// con simple amistad, 8 si se puede romancear (hasta darle el ramo) y 10 si no.
+// Máximo de corazones según la relación: casados y compañeros de cuarto 14;
+// en citas y comprometidos 10; con simple amistad, 8 si se puede romancear (hasta darle el
+// ramo) y 10 si no. Los textos 'Roommate' y 'Engaged' son los del código del juego y aún no
+// se han confirmado con una partida; si el XML usa otros, cae en la regla de amistad.
 function getHeartCap(villager, status) {
-  if (status === 'Married') return 14;
-  if (status === 'Dating') return 10;
+  if (status === 'Married' || status === 'Roommate') return 14;
+  if (status === 'Dating' || status === 'Engaged') return 10;
   return villager.canBeRomanced ? 8 : 10;
 }
 
-// NUEVO: devuelve los puntos y la relación que la partida guarda de ese aldeano, o null.
+// Devuelve los puntos y la relación que la partida guarda de ese aldeano, o null.
 function getSavedFriendship(villager) {
   return villager && state.friendship ? state.friendship[villager.key] || null : null;
 }
 
-// NUEVO: si hay partida cargada, llena los corazones actuales con los puntos reales del
+// Si hay partida cargada, llena los corazones actuales con los puntos reales del
 // aldeano elegido en la calculadora. Guarda los puntos exactos mientras no los edites.
 function fillHeartsFromSave() {
   const villager = villagers.find((v) => v.key === document.getElementById('calc-villager').value);
@@ -760,7 +784,7 @@ function fillHeartsFromSave() {
   }
 }
 
-// NUEVO (modificada): ahora usa al aldeano elegido: respeta su máximo de corazones, usa los
+// Ahora usa al aldeano elegido: respeta su máximo de corazones, usa los
 // puntos exactos de la partida y sugiere regalos que ama.
 function updateHeartCalculator() {
   const villager = villagers.find((v) => v.key === document.getElementById('calc-villager').value);
@@ -812,7 +836,7 @@ function updateHeartCalculator() {
   out.innerHTML = lines.join('<br>');
 }
 
-// NUEVO: al cambiar de aldeano se rellenan los corazones con los de la partida; si escribes
+// Al cambiar de aldeano se rellenan los corazones con los de la partida; si escribes
 // los corazones a mano, se dejan de usar los puntos exactos de la partida.
 document.getElementById('calc-villager').addEventListener('input', () => {
   fillHeartsFromSave();

@@ -60,6 +60,15 @@
             <div class="farm-title-block">
               <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
               <span class="save-status" id="save-file-name">Sin partida cargada</span>
+              <details class="save-help">
+              <summary>¿Dónde está mi partida?</summary>
+              <p>En Windows, pega esta ruta en la barra de direcciones del selector de archivos y presiona Enter:</p>
+              <p>
+                <code id="save-path-text">%appdata%\StardewValley\Saves</code>
+                <button type="button" class="wood-btn-inline" id="copy-save-path-btn">Copiar ruta</button>
+              </p>
+              <p>Es la carpeta AppData\Roaming\StardewValley\Saves. Entra a la carpeta de tu partida (por ejemplo <code>Granja_123456789</code>) y elige el archivo que se llama igual que la carpeta, sin extensión. No elijas <code>SaveGameInfo</code>.</p>
+            </details>
             </div>
           </div>
 
@@ -308,9 +317,13 @@
                   <label for="calc-gift-tier">Tipo de regalo (2 veces por semana)</label>
                   <select id="calc-gift-tier">
                     <option value="80">Regalo Amado normal (+80 pts)</option>
-                    <option value="100">Regalo Amado calidad Plata (+100 pts)</option>
-                    <option value="120">Regalo Amado calidad Oro (+120 pts)</option>
+                    <option value="88">Regalo Amado calidad Plata (+88 pts)</option>
+                    <option value="100">Regalo Amado calidad Oro (+100 pts)</option>
+                    <option value="120">Regalo Amado calidad Iridio (+120 pts)</option>
                     <option value="45">Regalo Gustado normal (+45 pts)</option>
+                    <option value="49.5">Regalo Gustado calidad Plata (+49.5 pts)</option>
+                    <option value="56.25">Regalo Gustado calidad Oro (+56.25 pts)</option>
+                    <option value="67.5">Regalo Gustado calidad Iridio (+67.5 pts)</option>
                   </select>
                 </div>
 
