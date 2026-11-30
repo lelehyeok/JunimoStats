@@ -1114,6 +1114,115 @@ document.addEventListener('keydown', (e) => {
 processSelectSummary.addEventListener('change', (e) => syncProcessSelect(e.target.value));
 processSelectEcon.addEventListener('change', (e) => syncProcessSelect(e.target.value));
 
+// =========================================
+// Diseño de buscador de regalos (haro no la borres again)
+// =========================================
+(function setupGiftDropdown() {
+  const input = document.getElementById('item-tag-input');
+  const addBtn = document.getElementById('add-tag-btn');
+  if (!input) return;
+
+  const datalist = document.getElementById(input.getAttribute('list'));
+  if (!datalist) return;
+
+  input.removeAttribute('list');
+  input.setAttribute('autocomplete', 'off');
+
+  const wrap = document.createElement('div');
+  wrap.className = 'gift-autocomplete';
+
+  const menu = document.createElement('ul');
+  menu.className = 'gift-autocomplete-menu';
+
+  input.parentNode.insertBefore(wrap, input);
+  wrap.appendChild(input);
+  wrap.appendChild(menu);
+
+  let activeIndex = -1;
+
+  function closeMenu() {
+    wrap.classList.remove('open');
+    activeIndex = -1;
+  }
+
+  function updateActiveItem() {
+    const items = menu.querySelectorAll('li');
+    for (let i = 0; i < items.length; i++) {
+      items[i].classList.toggle('is-active', i === activeIndex);
+    }
+    if (activeIndex >= 0 && items[activeIndex]) {
+      items[activeIndex].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function selectValue(val) {
+    input.value = val;
+    closeMenu();
+    if (addBtn) addBtn.click();
+  }
+
+  function showMenu() {
+    const query = normalizeText(input.value.trim());
+    let html = '';
+
+    for (let i = 0; i < datalist.options.length; i++) {
+      const val = datalist.options[i].value;
+      if (!query || normalizeText(val).indexOf(query) !== -1) {
+        html += '<li>' + val + '</li>';
+      }
+    }
+
+    menu.innerHTML = html;
+    activeIndex = -1;
+    wrap.classList.toggle('open', html !== '');
+  }
+
+  menu.addEventListener('click', (e) => {
+    if (e.target.tagName !== 'LI') return;
+    e.stopPropagation();
+    selectValue(e.target.textContent);
+  });
+
+  input.addEventListener('focus', showMenu);
+  input.addEventListener('input', showMenu);
+  input.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showMenu();
+  });
+
+  // Fase de captura (true) para interceptar Enter antes del listener original de app.js
+  input.addEventListener('keydown', (e) => {
+    const isOpen = wrap.classList.contains('open');
+    const items = menu.querySelectorAll('li');
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!isOpen) showMenu();
+      const currentItems = menu.querySelectorAll('li');
+      if (currentItems.length === 0) return;
+      activeIndex = (activeIndex + 1) % currentItems.length;
+      updateActiveItem();
+    } else if (e.key === 'ArrowUp') {
+      if (!isOpen || items.length === 0) return;
+      e.preventDefault();
+      activeIndex = activeIndex <= 0 ? items.length - 1 : activeIndex - 1;
+      updateActiveItem();
+    } else if (e.key === 'Enter') {
+      if (isOpen && activeIndex >= 0 && items[activeIndex]) {
+        e.preventDefault();
+        e.stopPropagation();
+        selectValue(items[activeIndex].textContent);
+      } else {
+        closeMenu();
+      }
+    } else if (e.key === 'Escape') {
+      closeMenu();
+    }
+  }, true);
+
+  document.addEventListener('click', closeMenu);
+})();
+
 // Inicializar
 renderSkillDropdowns();
 // Espera a que lleguen los cultivos y los aldeanos de la API antes de pintar la
