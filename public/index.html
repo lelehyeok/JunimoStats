@@ -186,6 +186,52 @@
             </article>
           </div>
 
+          <!-- Calendario de Clima -->
+          <section class="inv-panel weather-calendar-panel" id="weather-calendar-section" aria-label="Calendario de clima">
+            <header class="panel-header">
+              <h2>Calendario de Clima</h2>
+              <div class="weather-header-actions">
+                <span class="sub-note" id="weather-cal-status">Requiere partida cargada</span>
+                <button type="button" class="btn-mini" id="weather-exit-preview-btn" hidden>Salir de vista previa</button>
+              </div>
+            </header>
+
+            <div class="inv-slot weather-locked" id="weather-locked-box">
+              <p>Carga tu archivo de partida para habilitar el calendario mensual de climas y festivales, o activa la vista previa de prueba.</p>
+              <div class="weather-locked-actions">
+                <label for="save-file-input" class="upload-trigger">
+                  <svg class="pixel-icon-sm" viewBox="0 0 16 16" aria-hidden="true">
+                    <rect x="7" y="2" width="2" height="8" fill="#fff9ea"/>
+                    <rect x="5" y="4" width="6" height="2" fill="#fff9ea"/>
+                    <rect x="3" y="11" width="10" height="3" fill="#fff9ea"/>
+                  </svg>
+                  <span>Cargar Partida</span>
+                </label>
+                <button type="button" class="wood-btn-inline" id="weather-preview-btn">Vista previa</button>
+              </div>
+            </div>
+
+            <div class="weather-calendar-body" id="weather-calendar-body" hidden>
+              <div class="weather-legend" id="weather-legend"></div>
+
+              <div class="calendar-weekdays" aria-hidden="true">
+                <span>Lun</span>
+                <span>Mar</span>
+                <span>Mié</span>
+                <span>Jue</span>
+                <span>Vie</span>
+                <span>Sáb</span>
+                <span>Dom</span>
+              </div>
+
+              <div class="calendar-grid" id="weather-calendar-grid"></div>
+
+              <div class="inv-slot weather-day-detail" id="weather-day-detail">
+                Selecciona un día del calendario para ver el efecto del clima.
+              </div>
+            </div>
+          </section>
+
           <section class="inv-panel chest-relations-box">
             <header class="panel-header">
               <h2>Cofre de Regalos (Vista Rápida)</h2>
@@ -397,5 +443,6 @@
   </div>
 
   <script src="js/app.js"></script>
+  <script src="js/weatherCalendar.js"></script>
 </body>
 </html>
