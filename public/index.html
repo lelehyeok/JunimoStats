@@ -60,15 +60,39 @@
             <div class="farm-title-block">
               <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
               <span class="save-status" id="save-file-name">Sin partida cargada</span>
-              <details class="save-help">
-              <summary>¿Dónde está mi partida?</summary>
-              <p>En Windows, pega esta ruta en la barra de direcciones del selector de archivos y presiona Enter:</p>
-              <p>
-                <code id="save-path-text">%appdata%\StardewValley\Saves</code>
-                <button type="button" class="wood-btn-inline" id="copy-save-path-btn">Copiar ruta</button>
-              </p>
-              <p>Es la carpeta AppData\Roaming\StardewValley\Saves. Entra a la carpeta de tu partida (por ejemplo <code>Granja_123456789</code>) y elige el archivo que se llama igual que la carpeta, sin extensión. No elijas <code>SaveGameInfo</code>.</p>
-            </details>
+              <br>
+              <button type="button" class="save-help-trigger" id="open-save-help-btn">
+                ¿Dónde está mi partida?
+              </button>
+
+              <dialog class="save-help-modal" id="save-help-modal">
+                <div class="save-help-header">
+                  <h3>¿Dónde está mi partida?</h3>
+                  <button type="button" class="close-btn" id="close-save-help-btn" aria-label="Cerrar">X</button>
+                </div>
+
+                <div class="save-help-body">
+                  <ol class="save-help-steps">
+                    <li>
+                      Copia esta ruta de Windows:
+                      <div class="save-path-box">
+                        <code id="save-path-text">%appdata%\StardewValley\Saves</code>
+                        <button type="button" class="wood-btn-inline" id="copy-save-path-btn">Copiar ruta</button>
+                      </div>
+                    </li>
+                    <li>
+                      Pégala en la barra de direcciones del selector de archivos y presiona <strong>Enter</strong> (abrirá <code>AppData\Roaming\StardewValley\Saves</code>). 
+                    </li>
+                    <li>
+                      Entra a la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y elige el archivo que se llama igual que la carpeta, sin extensión.
+                    </li>
+                  </ol>
+
+                  <p class="save-help-warning">
+                    <strong>Importante:</strong> No elijas el archivo <code>SaveGameInfo</code>.
+                  </p>
+                </div>
+              </dialog>
             </div>
           </div>
 

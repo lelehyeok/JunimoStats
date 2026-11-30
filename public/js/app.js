@@ -1247,6 +1247,29 @@ processSelectEcon.addEventListener('change', (e) => syncProcessSelect(e.target.v
   document.addEventListener('click', closeMenu);
 })();
 
+// =====================================
+// Ventana "Donde está mi partida?"
+// =====================================
+const openSaveHelpBtn = document.getElementById('open-save-help-btn');
+const closeSaveHelpBtn = document.getElementById('close-save-help-btn');
+const saveHelpModal = document.getElementById('save-help-modal');
+
+if (openSaveHelpBtn && closeSaveHelpBtn && saveHelpModal) {
+  openSaveHelpBtn.addEventListener('click', function () {
+    saveHelpModal.showModal();
+  });
+
+  closeSaveHelpBtn.addEventListener('click', function () {
+    saveHelpModal.close();
+  });
+
+  saveHelpModal.addEventListener('click', function (event) {
+    if (event.target === saveHelpModal) {
+      saveHelpModal.close();
+    }
+  });
+}
+
 // Inicializar
 renderSkillDropdowns();
 // Espera a que lleguen los cultivos y los aldeanos de la API antes de pintar la
