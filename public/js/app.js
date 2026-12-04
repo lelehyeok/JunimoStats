@@ -114,68 +114,334 @@ function populateGiftOptions() {
     names.map((name) => `<option value="${name}"></option>`).join('');
 }
 
-const CC_ITEMS = [
-  {
-    id: 'catfish',
-    name: 'Pez Gato',
-    season: 'spring',
-    bundle: 'Peces de Río',
-    reward: 'Roca Brillante',
+// El Centro Cívico se llena con los lotes de la API (/api/bundles) en vez de la lista escrita a mano.
+// Lista de lotes tal como llegan de la API, y su versión aplanada (una fila por ítem) para los renders.
+let bundlesCatalog = [];
+let ccItems = [];
+let bundlesLoadFailed = false;
+
+// La sala del Mercado Joja abandonado ("El extraviado") solo existe en la ruta Joja:
+// se deja fuera para que el progreso del Centro Cívico pueda llegar al 100%.
+const CC_EXCLUDED_ROOMS = ['Abandoned Joja Mart'];
+
+// NUEVO: orden de los 6 booleanos de areasComplete en el XML de la partida.
+const CC_AREA_ROOMS = ['Pantry', 'Crafts Room', 'Fish Tank', 'Boiler Room', 'Vault', 'Bulletin Board'];
+
+// Nombres de las salas en español para la rejilla de progreso.
+const ROOM_NAMES_ES = {
+  'Pantry': 'Despensa',
+  'Crafts Room': 'Sala de manualidades',
+  'Fish Tank': 'Pecera',
+  'Boiler Room': 'Sala de calderas',
+  'Vault': 'Cámara acorazada',
+  'Bulletin Board': 'Tablón de anuncios'
+};
+
+// Calidad mínima que pide el lote (mismos códigos que el XML: 1 plata, 2 oro, 4 iridio).
+const QUALITY_LABELS = { 1: 'plata', 2: 'oro', 4: 'iridio' };
+
+// TEMPORAL: notas y rutas escritas a mano, antes en CC_ITEMS. La clave es
+// "bundleId:posición del ítem dentro del lote". Se reemplazará por la capa editorial definitiva.
+const CC_EDITORIAL = {
+  '6:1': { // Peces fluviales · Pez gato
     note: 'Río · Solo con lluvia',
-    done: false,
     deps: ['Comprar Caña de Fibra de Vidrio en tienda de Willy', 'Esperar día de lluvia en Primavera u Otoño', 'Pescar en el río del pueblo entre 6:00 y 24:00']
   },
-  {
-    id: 'gold_parsnip',
-    name: 'Chirivía Oro (x5)',
-    season: 'spring',
-    bundle: 'Cultivos de Calidad',
-    reward: 'Invernadero',
+  '3:0': { // Cultivos de calidad · Chirivía (x5, oro)
     note: 'Usar fertilizante básico',
-    done: false,
     deps: ['Fabricar Fertilizante Básico con Savia', 'Plantar al menos 25 semillas de Chirivía antes del día 24', 'Cosechar y guardar 5 con estrella de oro']
   },
-  {
-    id: 'cauliflower',
-    name: 'Coliflor',
-    season: 'spring',
-    bundle: 'Cultivos de Primavera',
-    reward: 'Invernadero',
+  '0:2': { // Cultivos de primavera · Coliflor
     note: '12 días de crecimiento',
-    done: true,
     deps: ['Comprar semilla en Tienda de Pierre (80g)', 'Plantar a más tardar el día 16 de Primavera']
   },
-  {
-    id: 'pufferfish',
-    name: 'Pez Globo',
-    season: 'summer',
-    bundle: 'Peces Especiales',
-    reward: 'Roca Brillante',
+  '10:0': { // Peces especiales · Pez globo
     note: 'Océano · 12:00 a 16:00 Soleado',
-    done: false,
     deps: ['Subir nivel de Pesca o usar comida con bono de pesca', 'Ir a la playa en un día soleado de Verano entre 12:00 y 16:00']
   },
-  {
-    id: 'truffle',
-    name: 'Trufa',
-    season: 'fall',
-    bundle: 'Lote del Chef',
-    reward: 'Invernadero',
+  '31:2': { // Chef · Trufa
     note: 'Requiere Cerdo adulto',
-    done: false,
     deps: ['Construir Granero y mejorarlo a Granero Deluxe con Robin', 'Comprar Cerdo en Rancho de Marnie (16,000g)', 'Esperar 10 días de crecimiento', 'Dejarlo salir en día sin lluvia (Primavera/Verano/Otoño)']
   },
-  {
-    id: 'nautilus',
-    name: 'Caparazón de Nautilo',
-    season: 'winter',
-    bundle: 'Lote de Investigación',
-    reward: 'Vagonetas',
+  '32:1': { // Estudio de campo · Concha de nautilo
     note: 'Recolección en la playa',
-    done: false,
     deps: ['Visitar la playa durante días de Invierno', 'Revisar la arena al este y oeste del puente']
   }
-];
+};
+
+// Aplana los lotes de la API a una fila por ítem, con la forma que ya usan los renders.
+// La clave de cada fila es "bundleId:posición" (no el itemId, porque hay ids repetidos,
+// como la madera en Construcción). Cada lote de la Bóveda es una sola fila marcada de oro.
+function adaptBundles(apiBundles) {
+  const rows = [];
+  apiBundles
+    .filter((bundle) => !CC_EXCLUDED_ROOMS.includes(bundle.room))
+    .forEach((bundle) => {
+      const rewardName = bundle.reward
+        ? (bundle.reward.quantity > 1 ? `${bundle.reward.name.es} (x${bundle.reward.quantity})` : bundle.reward.name.es)
+        : 'Sin recompensa';
+      const common = {
+        bundleId: bundle.bundleId,
+        bundle: bundle.name.es,
+        room: bundle.room,
+        reward: rewardName,
+        minRequired: bundle.minRequired, // null = hay que entregar todos
+        done: false // empieza sin marcar; al cargar una partida se rellena con su progreso
+      };
+
+      if (bundle.goldCost !== null) {
+        rows.push({
+          ...common,
+          id: `${bundle.bundleId}:oro`,
+          itemId: '-1',
+          name: bundle.name.es,
+          isGold: true,
+          seasons: [],
+          note: `Entregar ${bundle.goldCost.toLocaleString('es')} de oro`,
+          deps: []
+        });
+        return;
+      }
+
+      bundle.items.forEach((item, index) => {
+        const id = `${bundle.bundleId}:${index}`;
+        const editorial = CC_EDITORIAL[id];
+        const quality = QUALITY_LABELS[item.minQuality] ? `Calidad ${QUALITY_LABELS[item.minQuality]} o superior` : '';
+        const defaultNote = [`Cantidad: ${item.quantity}`, quality].filter(Boolean).join(' · ');
+        rows.push({
+          ...common,
+          id,
+          itemId: item.itemId,
+          name: item.quantity > 1 ? `${item.name.es} (x${item.quantity})` : item.name.es,
+          isGold: false,
+          seasons: item.seasons, // [] = cualquier estación
+          note: editorial ? editorial.note : defaultNote,
+          deps: editorial ? editorial.deps : []
+        });
+      });
+    });
+  return rows;
+}
+
+// Pide los lotes a la API. Si falla, no tumba el resto del arranque: marca el error
+// y la pestaña Centro Cívico muestra su propio aviso.
+async function loadBundles() {
+  try {
+    const response = await fetch('/api/bundles');
+    if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+    bundlesCatalog = await response.json();
+    ccItems = adaptBundles(bundlesCatalog);
+    if (state.communityCenter) applyCommunityCenterFromSave();
+    bundlesLoadFailed = false;
+  } catch (error) {
+    console.error('No se pudieron cargar los lotes del Centro Cívico:', error);
+    bundlesLoadFailed = true;
+  }
+}
+
+// Un ítem se muestra en una estación si la incluye o si no tiene estación (cualquiera).
+function ccMatchesSeason(item) {
+  return item.seasons.length === 0 || item.seasons.includes(state.season);
+}
+
+// Texto de estaciones de un ítem para la lista completa.
+function ccSeasonLabel(item) {
+  if (item.seasons.length === 0 || item.seasons.length === 4) return 'Cualquier estación';
+  return item.seasons.map((s) => SEASON_NAMES[s]).join('/');
+}
+
+// Progreso por lote: un lote queda completo con minRequired ítems hechos (o todos si es null).
+function getBundleStats() {
+  const stats = new Map();
+  ccItems.forEach((item) => {
+    if (!stats.has(item.bundleId)) {
+      stats.set(item.bundleId, { room: item.room, minRequired: item.minRequired, total: 0, done: 0 });
+    }
+    const s = stats.get(item.bundleId);
+    s.total += 1;
+    if (item.done) s.done += 1;
+  });
+  stats.forEach((s) => {
+    s.required = s.minRequired === null ? s.total : Math.min(s.minRequired, s.total);
+    s.complete = s.done >= s.required;
+  });
+  return stats;
+}
+
+// NUEVO: lectura del progreso del Centro Cívico desde el XML de la partida.
+// Busca un hijo directo por nombre de etiqueta (más rápido y seguro en XML grande).
+function getXmlDirectChild(parent, tagName) {
+  if (!parent || !parent.children) return null;
+  return [...parent.children].find((el) => el.tagName === tagName) || null;
+}
+
+// Extrae las casillas de bundles, las áreas completas y las definiciones <bundleData> de la partida.
+function parseCommunityCenterSave(xml) {
+  const root = xml && xml.documentElement;
+  if (!root) return null;
+
+  const locationsNode = getXmlDirectChild(root, 'locations');
+  const ccLocation = locationsNode
+    ? [...locationsNode.children].find(
+        (loc) =>
+          loc.tagName === 'GameLocation' &&
+          (loc.getAttribute('xsi:type') === 'CommunityCenter' ||
+            loc.getAttributeNS('http://www.w3.org/2001/XMLSchema-instance', 'type') === 'CommunityCenter' ||
+            getXmlDirectChild(loc, 'name')?.textContent === 'CommunityCenter')
+      )
+    : null;
+  if (!ccLocation) return null;
+
+  // Casillas de cada lote: cada arreglo mide 3 * n ingredientes, solo cuentan las primeras n.
+  const flagsByBundleId = {};
+  const bundlesNode = getXmlDirectChild(ccLocation, 'bundles');
+  if (bundlesNode) {
+    [...bundlesNode.children].forEach((item) => {
+      if (item.tagName !== 'item') return;
+      const keyEl = getXmlDirectChild(getXmlDirectChild(item, 'key'), 'int');
+      const arrEl = getXmlDirectChild(getXmlDirectChild(item, 'value'), 'ArrayOfBoolean');
+      if (!keyEl || !arrEl) return;
+      const bundleId = Number(keyEl.textContent);
+      if (!Number.isInteger(bundleId)) return;
+      flagsByBundleId[bundleId] = [...arrEl.children]
+        .filter((el) => el.tagName === 'boolean')
+        .map((el) => el.textContent.trim() === 'true');
+    });
+  }
+
+  // Las 6 salas completas en el orden oficial: Pantry, Crafts Room, Fish Tank, Boiler Room, Vault, Bulletin Board.
+  const areasComplete = {};
+  const areasNode = getXmlDirectChild(ccLocation, 'areasComplete');
+  if (areasNode) {
+    const areaFlags = [...areasNode.children]
+      .filter((el) => el.tagName === 'boolean')
+      .map((el) => el.textContent.trim() === 'true');
+    CC_AREA_ROOMS.forEach((room, idx) => {
+      if (idx < areaFlags.length) areasComplete[room] = areaFlags[idx];
+    });
+  }
+
+  // Definición de lotes que trae esta partida (<bundleData> en la raíz del XML).
+  const bundleDataByKey = {};
+  const bundleDataById = {};
+  const bundleDataNode = getXmlDirectChild(root, 'bundleData');
+  if (bundleDataNode) {
+    [...bundleDataNode.children].forEach((item) => {
+      if (item.tagName !== 'item') return;
+      const key = getXmlDirectChild(getXmlDirectChild(item, 'key'), 'string')?.textContent;
+      const value = getXmlDirectChild(getXmlDirectChild(item, 'value'), 'string')?.textContent;
+      if (!key || value === undefined) return;
+      const [room, idText] = key.split('/');
+      const bundleId = Number(idText);
+      const fields = value.split('/');
+      const tokens = (fields[2] || '').split(' ').filter(Boolean);
+      const ingredients = [];
+      for (let i = 0; i + 2 < tokens.length; i += 3) {
+        ingredients.push({
+          itemId: tokens[i],
+          quantity: Number(tokens[i + 1]),
+          minQuality: Number(tokens[i + 2])
+        });
+      }
+      const parsed = {
+        key,
+        room,
+        bundleId,
+        minRequired: fields[4] ? Number(fields[4]) : null,
+        ingredients
+      };
+      bundleDataByKey[key] = parsed;
+      if (Number.isInteger(bundleId)) bundleDataById[bundleId] = parsed;
+    });
+  }
+
+  return { flagsByBundleId, bundleDataByKey, bundleDataById, areasComplete, modsDetected: false };
+}
+
+// Compara el <bundleData> de la partida contra el catálogo vanilla de la API para saber si hubo mods o lotes remezclados.
+function detectModdedBundles(ccSave) {
+  if (!ccSave || bundlesCatalog.length === 0) return false;
+  const ccVanillaBundles = bundlesCatalog.filter((b) => !CC_EXCLUDED_ROOMS.includes(b.room));
+  const saveKeys = Object.keys(ccSave.bundleDataByKey).filter(
+    (k) => !CC_EXCLUDED_ROOMS.includes(ccSave.bundleDataByKey[k].room)
+  );
+  if (saveKeys.length === 0) return false;
+  if (saveKeys.length !== ccVanillaBundles.length) return true;
+
+  for (const bundle of ccVanillaBundles) {
+    const saveDef = ccSave.bundleDataByKey[bundle.key];
+    if (!saveDef) return true;
+
+    if (bundle.goldCost !== null) {
+      if (
+        saveDef.ingredients.length !== 1 ||
+        saveDef.ingredients[0].itemId !== '-1' ||
+        saveDef.ingredients[0].quantity !== bundle.goldCost
+      ) {
+        return true;
+      }
+      continue;
+    }
+
+    if ((saveDef.minRequired ?? null) !== (bundle.minRequired ?? null)) return true;
+    if (saveDef.ingredients.length !== bundle.items.length) return true;
+    for (let i = 0; i < bundle.items.length; i += 1) {
+      const s = saveDef.ingredients[i];
+      const v = bundle.items[i];
+      if (s.itemId !== v.itemId || s.quantity !== v.quantity || s.minQuality !== v.minQuality) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Aplica el progreso de la partida a ccItems: lee las casillas en el orden de la partida y descarta ingredientes no vanilla.
+function applyCommunityCenterFromSave() {
+  if (ccItems.length === 0) return;
+  ccItems.forEach((item) => {
+    item.done = false;
+  });
+  if (!state.communityCenter) return;
+
+  state.communityCenter.modsDetected = detectModdedBundles(state.communityCenter);
+
+  const rowsByBundleId = new Map();
+  ccItems.forEach((row) => {
+    if (!rowsByBundleId.has(row.bundleId)) rowsByBundleId.set(row.bundleId, []);
+    rowsByBundleId.get(row.bundleId).push(row);
+  });
+
+  rowsByBundleId.forEach((rows, bundleId) => {
+    const flags = state.communityCenter.flagsByBundleId[bundleId];
+    if (!Array.isArray(flags)) return;
+
+    // Lotes de la Bóveda: solo la primera casilla indica si ya se pagó.
+    if (rows.length === 1 && rows[0].isGold) {
+      rows[0].done = Boolean(flags[0]);
+      return;
+    }
+
+    const saveDef = state.communityCenter.bundleDataById[bundleId];
+    if (saveDef && saveDef.ingredients.length > 0) {
+      // Se leen solo las primeras n casillas en el orden de <bundleData> y se agrupan por itemId
+      // en cola para conservar el orden cuando un ítem se repite (como la madera en Construcción).
+      const queueByItemId = new Map();
+      saveDef.ingredients.forEach((ing, idx) => {
+        if (!queueByItemId.has(ing.itemId)) queueByItemId.set(ing.itemId, []);
+        queueByItemId.get(ing.itemId).push(Boolean(flags[idx]));
+      });
+      rows.forEach((row) => {
+        const queue = queueByItemId.get(row.itemId);
+        row.done = queue && queue.length > 0 ? queue.shift() : false;
+      });
+    } else {
+      rows.forEach((row, idx) => {
+        row.done = Boolean(flags[idx]);
+      });
+    }
+  });
+}
 
 const SKILLS_TREE = [
   {
@@ -320,7 +586,9 @@ const state = {
   metVillagers: null,
   // Puntos y relación (Friendly, Dating, Married) de cada aldeano según la partida
   // cargada, ej. { Abigail: { points: 2749, status: 'Dating' } }. null = no hay partida.
-  friendship: null
+  friendship: null,
+  // NUEVO: progreso del Centro Cívico leído de la partida cargada (null = no hay partida).
+  communityCenter: null
 };
 
 // =========================================
@@ -363,7 +631,7 @@ const saveFileInput = document.getElementById('save-file-input');
 const saveFileName = document.getElementById('save-file-name');
 const farmDisplayName = document.getElementById('farm-display-name');
 
-// NUEVO: botón "Copiar ruta" de la ayuda para encontrar la partida. Copia al portapapeles la
+// Botón "Copiar ruta" de la ayuda para encontrar la partida. Copia al portapapeles la
 // ruta donde Windows guarda las partidas y avisa cuando termina; si el navegador no deja
 // copiar, deja la ruta seleccionada para que se copie con Ctrl+C.
 const copySavePathBtn = document.getElementById('copy-save-path-btn');
@@ -434,6 +702,9 @@ saveFileInput.addEventListener('change', (e) => {
         : null;
       populateVillagerSelect();
       fillHeartsFromSave();
+      // NUEVO: lee el progreso del Centro Cívico de la partida y marca las casillas vanilla.
+      state.communityCenter = parseCommunityCenterSave(xml);
+      applyCommunityCenterFromSave();
       syncAllViews();
     } catch {
       saveFileName.textContent = `Cargado: ${file.name} (listo para backend)`;
@@ -854,42 +1125,99 @@ document.getElementById('calc-current-hearts').addEventListener('input', () => {
 // 5. CENTRO COMUNITARIO
 // =========================================
 function renderCommunityCenter() {
-  const doneCount = CC_ITEMS.filter((i) => i.done).length;
-  const pct = Math.round((doneCount / CC_ITEMS.length) * 100);
-
-  document.getElementById('kpi-cc-progress').textContent = `${pct}%`;
-  document.getElementById('kpi-cc-sub').textContent = `${doneCount} de ${CC_ITEMS.length} ítems rastreados`;
-  document.getElementById('cc-global-badge').textContent = `${pct}% Completado`;
-
-  // Lista rápida estacional en Resumen
-  const seasonalItems = CC_ITEMS.filter((i) => i.season === state.season);
+  const kpiProgress = document.getElementById('kpi-cc-progress');
+  const kpiSub = document.getElementById('kpi-cc-sub');
+  const globalBadge = document.getElementById('cc-global-badge');
   const summaryList = document.getElementById('seasonal-cc-list');
-  summaryList.innerHTML = seasonalItems.map((item) => `
+  const rewardsGrid = document.getElementById('cc-rewards-grid');
+  const fullList = document.getElementById('full-cc-list');
+  const filterSelect = document.getElementById('cc-filter-select');
+
+  // Sin lotes (API caída o aún cargando): avisos en vez de mostrar números inventados.
+  if (ccItems.length === 0) {
+    const message = bundlesLoadFailed
+      ? 'No se pudieron cargar los lotes del Centro Cívico. Revisa que el servidor esté funcionando.'
+      : 'Cargando lotes del Centro Cívico...';
+    if (kpiProgress) kpiProgress.textContent = '—';
+    if (kpiSub) kpiSub.textContent = bundlesLoadFailed ? 'Sin datos del Centro Cívico' : 'Cargando...';
+    if (globalBadge) globalBadge.textContent = '—';
+    if (summaryList) summaryList.innerHTML = `<li><small>${message}</small></li>`;
+    if (rewardsGrid) rewardsGrid.innerHTML = `<p class="dep-empty">${message}</p>`;
+    if (fullList) fullList.innerHTML = `<li><small>${message}</small></li>`;
+    return;
+  }
+
+  // Progreso global: lotes completos (respetando minRequired) sobre el total de lotes.
+  const bundleStats = getBundleStats();
+  const totalBundles = bundleStats.size;
+  const completeBundles = [...bundleStats.values()].filter((s) => s.complete).length;
+  const pct = Math.round((completeBundles / totalBundles) * 100);
+
+  if (kpiProgress) kpiProgress.textContent = `${pct}%`;
+  if (kpiSub) kpiSub.textContent = `${completeBundles} de ${totalBundles} lotes completos`;
+  if (globalBadge) globalBadge.textContent = `${pct}% Completado`;
+
+  // Lista rápida estacional en Resumen: ítems pendientes que solo se consiguen en esta
+  // estación (los de "cualquier estación" no corren peligro) y cuyo lote sigue incompleto.
+  if (summaryList) {
+    const seasonalItems = ccItems.filter((i) =>
+      !i.done &&
+      !bundleStats.get(i.bundleId).complete &&
+      i.seasons.length > 0 && i.seasons.length < 4 &&
+      i.seasons.includes(state.season)
+    );
+    summaryList.innerHTML = seasonalItems.length === 0
+      ? '<li><small>Nada urgente en esta estación.</small></li>'
+      : seasonalItems.map((item) => `
     <li class="${item.done ? 'completed' : ''}">
       <label>
         <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''}>
         <span class="item-info">
           <strong>${item.name}</strong>
-          <small>${item.note}</small>
+          <small>${item.bundle} · ${item.note}</small>
         </span>
       </label>
     </li>
   `).join('');
+  }
 
-  // Barras por recompensa
-  const rewards = {};
-  CC_ITEMS.forEach((item) => {
-    if (!rewards[item.reward]) rewards[item.reward] = { total: 0, done: 0 };
-    rewards[item.reward].total += 1;
-    if (item.done) rewards[item.reward].done += 1;
-  });
+  // Barras por sala: lotes completos de cada sala (en el orden oficial de areasComplete).
+  if (rewardsGrid) {
+    // NUEVO: aviso discreto si el <bundleData> de la partida difiere del vanilla.
+    if (rewardsGrid.parentElement) {
+      let notice = document.getElementById('cc-mods-notice');
+      if (state.communityCenter?.modsDetected) {
+        if (!notice) {
+          notice = document.createElement('p');
+          notice.id = 'cc-mods-notice';
+          notice.className = 'save-help-warning';
+          notice.style.marginBottom = '0.75rem';
+          rewardsGrid.parentElement.insertBefore(notice, rewardsGrid);
+        }
+        notice.textContent = 'Esta partida usa lotes distintos a los estándar (por mods o lotes remezclados). Solo se muestran los ítems estándar, así que el progreso puede no ser exacto.';
+      } else if (notice) {
+        notice.remove();
+      }
+    }
 
-  document.getElementById('cc-rewards-grid').innerHTML = Object.entries(rewards).map(([reward, stats]) => {
-    const rPct = Math.round((stats.done / stats.total) * 100);
-    return `
+    const rooms = {};
+    CC_AREA_ROOMS.forEach((room) => {
+      rooms[room] = { total: 0, done: 0 };
+    });
+    bundleStats.forEach((s) => {
+      if (!rooms[s.room]) rooms[s.room] = { total: 0, done: 0 };
+      rooms[s.room].total += 1;
+      if (s.complete) rooms[s.room].done += 1;
+    });
+
+    rewardsGrid.innerHTML = Object.entries(rooms)
+      .filter(([, stats]) => stats.total > 0)
+      .map(([room, stats]) => {
+      const rPct = Math.round((stats.done / stats.total) * 100);
+      return `
       <div class="inv-slot reward-card">
         <div class="reward-head">
-          <span>${reward}</span>
+          <span>${ROOM_NAMES_ES[room] || room}</span>
           <span>${rPct}% (${stats.done}/${stats.total})</span>
         </div>
         <div class="progress-track">
@@ -897,33 +1225,35 @@ function renderCommunityCenter() {
         </div>
       </div>
     `;
-  }).join('');
+    }).join('');
+  }
 
   // Lista completa filtrable
-  const filter = document.getElementById('cc-filter-select').value;
-  const filtered = CC_ITEMS.filter((item) => {
-    if (filter === 'current') return item.season === state.season;
-    if (filter === 'pending') return !item.done;
-    return true;
-  });
+  if (fullList) {
+    const filter = filterSelect ? filterSelect.value : 'all';
+    const filtered = ccItems.filter((item) => {
+      if (filter === 'current') return ccMatchesSeason(item);
+      if (filter === 'pending') return !item.done && !bundleStats.get(item.bundleId).complete;
+      return true;
+    });
 
-  const fullList = document.getElementById('full-cc-list');
-  fullList.innerHTML = filtered.map((item) => `
+    fullList.innerHTML = filtered.map((item) => `
     <li class="${item.done ? 'completed' : ''}">
       <label>
         <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''}>
         <span class="item-info">
-          <strong>${item.name} (${SEASON_NAMES[item.season]})</strong>
+          <strong>${item.name} (${ccSeasonLabel(item)})</strong>
           <small>${item.bundle} · ${item.note}</small>
         </span>
       </label>
       <button type="button" class="btn-mini" data-cc-dep="${item.id}">Ver ruta</button>
     </li>
   `).join('');
+  }
 
   document.querySelectorAll('[data-cc-toggle]').forEach((cb) => {
     cb.addEventListener('change', () => {
-      const target = CC_ITEMS.find((i) => i.id === cb.dataset.ccToggle);
+      const target = ccItems.find((i) => i.id === cb.dataset.ccToggle);
       if (target) {
         target.done = cb.checked;
         renderCommunityCenter();
@@ -933,13 +1263,14 @@ function renderCommunityCenter() {
 
   document.querySelectorAll('[data-cc-dep]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = CC_ITEMS.find((i) => i.id === btn.dataset.ccDep);
-      if (!target) return;
-      document.getElementById('dependency-viewer').innerHTML = `
+      const target = ccItems.find((i) => i.id === btn.dataset.ccDep);
+      const viewer = document.getElementById('dependency-viewer');
+      if (!target || !viewer) return;
+      viewer.innerHTML = `
         <h3 class="dep-title">${target.name} (${target.reward})</h3>
-        <ol class="dep-steps">
-          ${target.deps.map((step) => `<li>${step}</li>`).join('')}
-        </ol>
+        ${target.deps.length === 0
+          ? '<p class="dep-empty">Todavía no hay una ruta escrita para este ítem.</p>'
+          : `<ol class="dep-steps">${target.deps.map((step) => `<li>${step}</li>`).join('')}</ol>`}
       `;
     });
   });
@@ -1272,9 +1603,9 @@ if (openSaveHelpBtn && closeSaveHelpBtn && saveHelpModal) {
 
 // Inicializar
 renderSkillDropdowns();
-// Espera a que lleguen los cultivos y los aldeanos de la API antes de pintar la
+// Espera a que lleguen los cultivos, los aldeanos y los lotes de la API antes de pintar la
 // página; si el servidor falla, avisa en la tabla y en los resultados sin romper el resto.
-Promise.all([loadCrops(), loadVillagers()])
+Promise.all([loadCrops(), loadVillagers(), loadBundles()])
   .then(() => {
     populateVillagerSelect();
     populateGiftOptions();

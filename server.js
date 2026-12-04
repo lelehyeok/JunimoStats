@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import cropRoutes from './routes/cropRoutes.js';
 import villagerRoutes from './routes/villagerRoutes.js';
+import bundleRoutes from './routes/bundleRoutes.js';
 
 dotenv.config();
 
@@ -54,6 +55,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/crops', cropRoutes);
 app.use('/api/villagers', villagerRoutes);
+app.use('/api/bundles', bundleRoutes);
 
 if (process.env.NODE_ENV !== 'production') {
   connectDB()
