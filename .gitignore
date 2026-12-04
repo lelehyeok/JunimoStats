@@ -150,3 +150,5 @@ vite.config.ts.timestamp-*
 
 #data del juego
 data/
+
+context.md 
