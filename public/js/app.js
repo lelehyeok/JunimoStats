@@ -1168,7 +1168,7 @@ function renderCommunityCenter() {
     );
     summaryList.innerHTML = seasonalItems.length === 0
       ? '<li><small>Nada urgente en esta estación.</small></li>'
-      : seasonalItems.map((item) => `
+      : seasonalItems.slice(0, 5).map((item) => `
     <li class="${item.done ? 'completed' : ''}">
       <label>
         <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''}>
