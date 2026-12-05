@@ -658,6 +658,7 @@ saveFileInput.addEventListener('change', (e) => {
   if (!file) return;
 
   saveFileName.textContent = `Archivo: ${file.name}`;
+  saveFileName.title = file.name;
 
   const reader = new FileReader();
   reader.onload = () => {
@@ -671,6 +672,7 @@ saveFileInput.addEventListener('change', (e) => {
 
       if (farmNode && farmNode.textContent) {
         farmDisplayName.textContent = `Granja ${farmNode.textContent}`;
+        farmDisplayName.title = farmNode.textContent;
       }
       if (moneyNode && !isNaN(Number(moneyNode.textContent))) {
         state.budget = Number(moneyNode.textContent);
