@@ -75,7 +75,7 @@ async function loadVillagers() {
   if (!response.ok) throw new Error(`La API respondió ${response.status}`);
   const apiVillagers = await response.json();
   villagers = apiVillagers.map(adaptVillager);
-  if (state.avableItems !== null) syncChestGiftTagsFromsave();
+  if (state.availableItems !== null) syncChestGiftTagsFromsave();
 }
 
 // Devuelve los aldeanos que se muestran: los que el juego muestra siempre y los que
