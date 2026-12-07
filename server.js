@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import cropRoutes from './routes/cropRoutes.js';
 import villagerRoutes from './routes/villagerRoutes.js';
 import bundleRoutes from './routes/bundleRoutes.js';
+import farmRoutes from './routes/farmRoutes.js';
 
 dotenv.config();
 
