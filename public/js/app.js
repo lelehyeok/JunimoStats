@@ -1289,6 +1289,7 @@ function renderEconomyTable() {
       state.activeCropsBySeason[state.season].splice(idx, 1);
       renderEconomyTable();
       drawScatterChart();
+      scheduleFarmSync();
     });
   });
 }
@@ -1307,6 +1308,7 @@ document.getElementById('add-crop-form').addEventListener('submit', (e) => {
   }
   renderEconomyTable();
   drawScatterChart();
+  scheduleFarmSync();
 });
 
 // Gráfica de dispersión ligera en Canvas (sin dependencias externas)
@@ -1715,6 +1717,7 @@ function renderCommunityCenter() {
       if (target) {
         target.done = cb.checked;
         renderCommunityCenter();
+        scheduleFarmSync();
       }
     });
   });
@@ -1758,6 +1761,7 @@ function syncAllViews() {
 seasonSelect.addEventListener('change', (e) => {
   state.season = e.target.value;
   syncAllViews();
+  scheduleFarmSync();
 });
 
 dayInput.addEventListener('input', (e) => {
@@ -1765,6 +1769,7 @@ dayInput.addEventListener('input', (e) => {
   renderEconomyTable();
   drawScatterChart();
   renderRelations();
+  scheduleFarmSync();
 });
 
 weatherSelect.addEventListener('change', (e) => {
@@ -1773,9 +1778,8 @@ weatherSelect.addEventListener('change', (e) => {
 
 budgetInput.addEventListener('input', (e) => {
   state.budget = Math.max(0, Number(e.target.value) || 0);
+  scheduleFarmSync();
 });
-
-
 
 function syncProcessSelect(val) {
   state.processType = val;
@@ -1783,6 +1787,7 @@ function syncProcessSelect(val) {
   processSelectEcon.value = val;
   renderEconomyTable();
   drawScatterChart();
+  scheduleFarmSync();
 }
 
 let openSkillKey = null;
@@ -1907,6 +1912,7 @@ function renderSkillDropdowns() {
         renderEconomyTable();
         drawScatterChart();
       }
+      scheduleFarmSync();
     });
   });
 }
@@ -2066,9 +2072,10 @@ renderSkillDropdowns();
 // Espera a que lleguen los cultivos, los aldeanos y los lotes de la API antes de pintar la
 // página; si el servidor falla, avisa en la tabla y en los resultados sin romper el resto.
 Promise.all([loadCrops(), loadVillagers(), loadBundles()])
-  .then(() => {
+  .then(async () => {
     populateVillagerSelect();
     populateGiftOptions();
+    await loadSavedFarm(); // NUEVO: restaura la última granja guardada en Atlas
     syncAllViews();
   })
   .catch((error) => {
