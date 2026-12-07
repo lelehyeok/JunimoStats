@@ -17,9 +17,10 @@ let cropsCatalog = [];
 
 // Traduce un cultivo de la API a la forma que usa el resto del código (el -1 de rebrote pasa a 0).
 function adaptCrop(apiCrop) {
-  const typeByCategory = { '-75': 'veg', '-79': 'fruit' };
+  const typeByCategory = { '-75': 'veg', '-79': 'fruit', '-80': 'flower' };
   return {
     id: apiCrop.seedId,
+    harvestItemId: apiCrop.harvestItemId,
     name: apiCrop.name.es,
     seedCost: apiCrop.seedPrice,
     sellPrice: apiCrop.basePrice,
@@ -75,7 +76,7 @@ async function loadVillagers() {
   if (!response.ok) throw new Error(`La API respondió ${response.status}`);
   const apiVillagers = await response.json();
   villagers = apiVillagers.map(adaptVillager);
-  if (state.availableItems !== null) syncChestGiftTagsFromsave();
+  if (state.availableItems !== null) syncChestGiftTagsFromSave();
 }
 
 // Devuelve los aldeanos que se muestran: los que el juego muestra siempre y los que
@@ -1174,43 +1175,69 @@ function hasFarmingProf(profId) {
   return state.skills.farming.lv5 === profId || state.skills.farming.lv10 === profId;
 }
 
+// NUEVO: reglas de venta y procesado verificadas contra Stardew Valley 1.6.
+// Excepciones de Barril por harvestItemId: Trigo -> Cerveza (200o), Lúpulo -> Cerveza pálida (300o),
+// Grano de café -> Café (150o por cada 5 granos = 30o/grano; el Café no recibe bono de Artesano).
+const KEG_EXCEPTIONS = {
+  '262': { price: 200, artisanEligible: true },
+  '304': { price: 300, artisanEligible: true },
+  '433': { price: 30, artisanEligible: false }
+};
+
+// Multiplicadores por calidad de cosecha (mismos códigos que el XML: 0 normal, 1 plata, 2 oro, 4 iridio).
+const QUALITY_MULTIPLIERS = { 0: 1, 1: 1.25, 2: 1.5, 4: 2 };
+
+// Calcula el precio unitario usando truncamientos enteros Math.floor (evita errores de punto flotante).
+function calcUnitSellPrice(crop, quality = 0) {
+  const qualityMult = QUALITY_MULTIPLIERS[quality] ?? 1;
+  const isArtisan = hasFarmingProf('artisan');
+  const isTiller = hasFarmingProf('tiller');
+  // Labrador (+10%) aplica a verduras, frutas y flores; NO a Baya de gema dulce ni Grano de café.
+  const tillerEligible = crop.type === 'veg' || crop.type === 'fruit' || crop.type === 'flower';
+
+  if (state.processType === 'keg') {
+    const special = KEG_EXCEPTIONS[crop.harvestItemId];
+    if (special) {
+      return special.artisanEligible && isArtisan ? Math.floor((special.price * 14) / 10) : special.price;
+    }
+    if (crop.type === 'fruit' || crop.type === 'veg') {
+      const processed = crop.type === 'fruit' ? crop.sellPrice * 3 : Math.floor((crop.sellPrice * 9) / 4);
+      return isArtisan ? Math.floor((processed * 14) / 10) : processed;
+    }
+  } else if (state.processType === 'jar') {
+    if (crop.type === 'fruit' || crop.type === 'veg') {
+      const processed = crop.sellPrice * 2 + 50;
+      return isArtisan ? Math.floor((processed * 14) / 10) : processed;
+    }
+  }
+
+  // Venta en crudo (o cultivos que no entran en la máquina elegida): dos truncamientos Math.floor.
+  const baseQuality = Math.floor(crop.sellPrice * qualityMult);
+  return tillerEligible && isTiller ? Math.floor((baseQuality * 11) / 10) : baseQuality;
+}
+
 function calcCropMetrics(crop, qty) {
-  let effectiveGrow = crop.growDays;
-  if (hasFarmingProf('agriculturist')) {
-    effectiveGrow = Math.max(1, Math.floor(crop.growDays * 0.9));
-  }
+  const effectiveGrow = hasFarmingProf('agriculturist')
+    ? Math.max(1, Math.floor(crop.growDays * 0.9))
+    : crop.growDays;
 
-  // Barril y tarro solo aplican a frutas y verduras; el resto se vende crudo.
-  const canProcess = crop.type === 'fruit' || crop.type === 'veg';
-  const processType = canProcess ? state.processType : 'raw';
-
-  let unitSell = crop.sellPrice;
-  if (processType === 'keg') {
-    unitSell = crop.type === 'fruit' ? crop.sellPrice * 3 : Math.round(crop.sellPrice * 2.25);
-    if (hasFarmingProf('artisan')) unitSell = Math.round(unitSell * 1.4);
-  } else if (processType === 'jar') {
-    unitSell = crop.sellPrice * 2 + 50;
-    if (hasFarmingProf('artisan')) unitSell = Math.round(unitSell * 1.4);
-  } else if (hasFarmingProf('tiller')) {
-    unitSell = Math.round(unitSell * 1.1);
-  }
-
+  const unitSell = calcUnitSellPrice(crop, 0);
   const daysRemaining = 28 - state.day;
   const canHarvest = daysRemaining >= effectiveGrow;
-  let harvests = 0;
-  if (canHarvest) {
-    harvests = crop.regrow > 0
-      ? 1 + Math.floor((daysRemaining - effectiveGrow) / crop.regrow)
-      : 1;
-  }
+  const harvests = canHarvest
+    ? (crop.regrow > 0 ? 1 + Math.floor((daysRemaining - effectiveGrow) / crop.regrow) : 1)
+    : 0;
 
   const totalCost = crop.seedCost * qty;
-  // Multiplica por las piezas que da cada cosecha (yieldPerHarvest).
   const totalRevenue = unitSell * harvests * crop.yieldPerHarvest * qty;
   const totalProfit = canHarvest ? totalRevenue - totalCost : -totalCost;
-  // Lo mismo en la rentabilidad por día.
+
+  // Días reales que ocupa el cultivo: días de crecimiento en cosecha única; hasta la última cosecha en rebrote.
+  const daysOccupied = canHarvest
+    ? (crop.regrow > 0 ? effectiveGrow + (harvests - 1) * crop.regrow : effectiveGrow)
+    : 1;
   const profitPerDay = canHarvest
-    ? Number(((unitSell * harvests * crop.yieldPerHarvest - crop.seedCost) / Math.max(1, daysRemaining)).toFixed(1))
+    ? Number(((unitSell * harvests * crop.yieldPerHarvest - crop.seedCost) / daysOccupied).toFixed(1))
     : 0;
   const lastDayToPlant = 28 - effectiveGrow;
 
@@ -1906,6 +1933,7 @@ function renderSkillDropdowns() {
       } else if (tier === 'lv10') {
         current.lv10 = cb.checked ? prof : null;
       }
+
 
       renderSkillDropdowns();
       if (skill === 'farming') {
