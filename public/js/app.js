@@ -2097,20 +2097,36 @@ if (openSaveHelpBtn && closeSaveHelpBtn && saveHelpModal) {
 
 // Inicializar
 renderSkillDropdowns();
-// Espera a que lleguen los cultivos, los aldeanos y los lotes de la API antes de pintar la
-// página; si el servidor falla, avisa en la tabla y en los resultados sin romper el resto.
-Promise.all([loadCrops(), loadVillagers(), loadBundles()])
-  .then(async () => {
-    populateVillagerSelect();
-    populateGiftOptions();
-    await loadSavedFarm(); // NUEVO: restaura la última granja guardada en Atlas
+// NUEVO: espera las tres peticiones por separado (allSettled) para que un fallo en un catálogo
+// muestre su aviso solo en su pestaña sin romper las demás.
+Promise.allSettled([loadCrops(), loadVillagers(), loadBundles()]).then(
+  async ([cropsRes, villagersRes]) => {
+    if (cropsRes.status === 'rejected') {
+      console.error('No se pudieron cargar los cultivos:', cropsRes.reason);
+    }
+    if (villagersRes.status === 'rejected') {
+      console.error('No se pudieron cargar los aldeanos:', villagersRes.reason);
+    } else {
+      populateVillagerSelect();
+      populateGiftOptions();
+    }
+
+    await loadSavedFarm();
     syncAllViews();
-  })
-  .catch((error) => {
-    console.error('No se pudieron cargar los datos del juego:', error);
-    syncAllViews();
-    document.getElementById('active-crops-tbody').innerHTML =
-      '<tr><td colspan="9">No se pudo cargar el catálogo de cultivos. Revisa que el servidor esté funcionando.</td></tr>';
-    document.getElementById('villager-results').innerHTML =
-      '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
-  });
+
+    if (cropsRes.status === 'rejected') {
+      const tbody = document.getElementById('active-crops-tbody');
+      if (tbody) {
+        tbody.innerHTML =
+          '<tr><td colspan="9">No se pudo cargar el catálogo de cultivos. Revisa que el servidor esté funcionando.</td></tr>';
+      }
+    }
+    if (villagersRes.status === 'rejected') {
+      const results = document.getElementById('villager-results');
+      if (results) {
+        results.innerHTML =
+          '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
+      }
+    }
+  }
+);

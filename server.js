@@ -20,16 +20,28 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 let cachedConnection = null;
+let cachedPromise = null;
 
 async function connectDB() {
   if (cachedConnection && mongoose.connection.readyState === 1) {
     return cachedConnection;
   }
-  cachedConnection = await mongoose.connect(process.env.MONGODB_URI, {
-    dbName: 'junimostats',
-    serverSelectionTimeoutMS: 5000,
-  });
-  return cachedConnection;
+  if (!cachedPromise) {
+    cachedPromise = mongoose
+      .connect(process.env.MONGODB_URI, {
+        dbName: 'junimostats',
+        serverSelectionTimeoutMS: 5000,
+      })
+      .then((conn) => {
+        cachedConnection = conn;
+        return conn;
+      })
+      .catch((error) => {
+        cachedPromise = null; // si falla, permite reintentar en la siguiente peticion
+        throw error;
+      });
+  }
+  return cachedPromise;
 }
 
 app.use('/api', async (req, res, next) => {
@@ -41,7 +53,6 @@ app.use('/api', async (req, res, next) => {
     res.status(500).json({
       ok: false,
       message: 'Error de conexión con MongoDB Atlas',
-      error: error.message,
     });
   }
 });
