@@ -57,7 +57,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/crops', cropRoutes);
 app.use('/api/villagers', villagerRoutes);
 app.use('/api/bundles', bundleRoutes);
-
+app.use('/api/farms', farmRoutes);
 if (process.env.NODE_ENV !== 'production') {
   connectDB()
     .then(() => {

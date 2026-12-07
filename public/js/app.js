@@ -569,7 +569,303 @@ function syncChestGiftTagsFromSave() {
   state.chestItems = [...foundNames].sort((a, b) => a.localeCompare(b, 'es'));
 }
 
+// NUEVO: persistencia de granjas en MongoDB Atlas (/api/farms) con accessToken en localStorage.
+const FARM_STORAGE_KEY = 'junimostats_farms';
+let farmSyncTimer = null;
 
+// Mapa inverso slug -> { skill, tier } construido desde PROFESSION_BY_ID para restaurar state.skills.
+const PROFESSION_META_BY_SLUG = Object.fromEntries(
+  Object.values(PROFESSION_BY_ID).map((p) => [p.id, { skill: p.skill, tier: p.tier }])
+);
+
+function readFarmStorage() {
+  try {
+    const raw = localStorage.getItem(FARM_STORAGE_KEY);
+    if (!raw) return { currentToken: null, byGameId: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      currentToken: typeof parsed?.currentToken === 'string' ? parsed.currentToken : null,
+      byGameId: parsed?.byGameId && typeof parsed.byGameId === 'object' ? parsed.byGameId : {}
+    };
+  } catch {
+    return { currentToken: null, byGameId: {} };
+  }
+}
+
+function writeFarmStorage(data) {
+  try {
+    localStorage.setItem(FARM_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Modo privado o almacenamiento bloqueado: la app sigue funcionando en memoria.
+  }
+}
+
+// Empaqueta el estado actual de la app con la forma exacta del modelo Farm (sin XML ni calculados).
+function buildFarmPayload() {
+  const professions = Object.values(state.skills)
+    .flatMap((s) => [s.lv5, s.lv10])
+    .filter(Boolean);
+
+  const catalogKeys = new Set(villagers.map((v) => v.key));
+  const friendship = state.friendship
+    ? Object.entries(state.friendship)
+        .filter(([key]) => catalogKeys.size === 0 || catalogKeys.has(key))
+        .map(([villagerKey, info]) => ({
+          villagerKey,
+          points: Math.max(0, Number(info.points) || 0),
+          status: info.status || null
+        }))
+    : [];
+
+  // Agrupa ccItems por bundleId en su orden vanilla para guardar solo booleanos vanilla.
+  const bundlesMap = new Map();
+  ccItems.forEach((row) => {
+    if (!bundlesMap.has(row.bundleId)) bundlesMap.set(row.bundleId, []);
+    bundlesMap.get(row.bundleId).push(Boolean(row.done));
+  });
+  const bundles = [...bundlesMap.entries()].map(([bundleId, itemsDone]) => ({ bundleId, itemsDone }));
+
+  const areasMap = state.communityCenter?.areasComplete;
+  const areasComplete = areasMap && Object.keys(areasMap).length === CC_AREA_ROOMS.length
+    ? CC_AREA_ROOMS.map((room) => Boolean(areasMap[room]))
+    : [];
+
+  const mapCrops = (list) =>
+    (list || [])
+      .filter((c) => c && c.id && Number(c.qty) >= 1)
+      .map((c) => ({ seedId: String(c.id), qty: Math.max(1, Math.round(Number(c.qty))) }));
+
+  return {
+    gameId: state.farmMeta.gameId || null,
+    farmName: state.farmMeta.farmName || 'Mi Granja',
+    playerName: state.farmMeta.playerName || '',
+    gameVersion: state.farmMeta.gameVersion || null,
+    season: state.season,
+    day: state.day,
+    year: Math.max(1, Number(state.farmMeta.year) || 1),
+    money: Math.max(0, Number(state.budget) || 0),
+    professions,
+    skillLevels: state.skillLevels || { farming: 0, mining: 0, foraging: 0, fishing: 0, combat: 0 },
+    friendship,
+    communityCenter: { areasComplete, bundles },
+    availableItems: Array.isArray(state.availableItems) ? state.availableItems : [],
+    modsDetected: Boolean(state.communityCenter?.modsDetected),
+    simulations: {
+      processType: state.processType,
+      cropsBySeason: {
+        spring: mapCrops(state.activeCropsBySeason.spring),
+        summer: mapCrops(state.activeCropsBySeason.summer),
+        fall: mapCrops(state.activeCropsBySeason.fall),
+        winter: mapCrops(state.activeCropsBySeason.winter)
+      }
+    }
+  };
+}
+
+// Guarda la granja en /api/farms. Si el gameId ya tenía token guardado en este navegador,
+// actualiza esa misma granja (PUT); si no, crea una nueva (POST) y guarda su accessToken.
+async function saveCurrentFarmToApi({ isImport = false } = {}) {
+  const payload = buildFarmPayload();
+  const storage = readFarmStorage();
+  let token = isImport
+    ? (payload.gameId ? storage.byGameId[payload.gameId] || null : null)
+    : state.farmToken;
+
+  try {
+    let response = null;
+    if (token) {
+      response = await fetch(`/api/farms/${encodeURIComponent(token)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      // Si esa granja fue borrada en Atlas, creamos una nueva en vez de fallar.
+      if (response.status === 404) {
+        token = null;
+        response = null;
+      }
+    }
+
+    if (!response) {
+      response = await fetch('/api/farms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    }
+
+    if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+    const saved = await response.json();
+
+    state.farmToken = saved.accessToken;
+    storage.currentToken = saved.accessToken;
+    if (saved.gameId) storage.byGameId[saved.gameId] = saved.accessToken;
+    writeFarmStorage(storage);
+
+    if (saveFileName) {
+      const label = `Granja ${saved.farmName} · Guardada en la nube`;
+      saveFileName.textContent = label;
+      saveFileName.title = label;
+    }
+  } catch (error) {
+    console.error('No se pudo guardar la granja en la nube:', error);
+  }
+}
+
+// Programa un guardado automático (PUT) con pausa de 800 ms cuando ya existe una granja guardada.
+function scheduleFarmSync() {
+  if (!state.farmToken) return;
+  clearTimeout(farmSyncTimer);
+  farmSyncTimer = setTimeout(() => {
+    saveCurrentFarmToApi({ isImport: false });
+  }, 800);
+}
+
+// Restaura en la interfaz una granja recuperada desde GET /api/farms/:accessToken.
+function applySavedFarm(farm) {
+  state.farmToken = farm.accessToken;
+  state.farmMeta = {
+    gameId: farm.gameId || null,
+    farmName: farm.farmName || 'Mi Granja',
+    playerName: farm.playerName || '',
+    gameVersion: farm.gameVersion || null,
+    year: farm.year || 1
+  };
+
+  if (farmDisplayName && farm.farmName) {
+    farmDisplayName.textContent = `Granja ${farm.farmName}`;
+    farmDisplayName.title = farm.farmName;
+  }
+  if (saveFileName) {
+    const label = `Granja ${farm.farmName} · Año ${farm.year || 1} (nube)`;
+    saveFileName.textContent = label;
+    saveFileName.title = label;
+  }
+
+  if (typeof farm.money === 'number') {
+    state.budget = farm.money;
+    if (budgetInput) budgetInput.value = state.budget;
+  }
+  if (farm.season && SEASON_NAMES[farm.season]) {
+    state.season = farm.season;
+    if (seasonSelect) seasonSelect.value = state.season;
+  }
+  if (typeof farm.day === 'number') {
+    state.day = Math.min(28, Math.max(1, farm.day));
+    if (dayInput) dayInput.value = state.day;
+  }
+
+  // Reconstruye profesiones y niveles de habilidad.
+  const skills = {
+    farming: { lv5: null, lv10: null },
+    mining: { lv5: null, lv10: null },
+    foraging: { lv5: null, lv10: null },
+    fishing: { lv5: null, lv10: null },
+    combat: { lv5: null, lv10: null }
+  };
+  (farm.professions || []).forEach((slug) => {
+    const meta = PROFESSION_META_BY_SLUG[slug];
+    if (meta) skills[meta.skill][meta.tier] = slug;
+  });
+  state.skills = skills;
+  state.skillLevels = farm.skillLevels || null;
+  renderSkillDropdowns();
+
+  // Reconstruye amistad y aldeanos conocidos.
+  if (Array.isArray(farm.friendship) && farm.friendship.length > 0) {
+    state.metVillagers = new Set(farm.friendship.map((f) => f.villagerKey));
+    state.friendship = Object.fromEntries(
+      farm.friendship.map((f) => [f.villagerKey, { points: f.points, status: f.status ?? null }])
+    );
+  }
+  populateVillagerSelect();
+  fillHeartsFromSave();
+
+  // Reconstruye progreso del Centro Cívico (casillas vanilla + aviso de mods).
+  const areasComplete = {};
+  if (Array.isArray(farm.communityCenter?.areasComplete)) {
+    CC_AREA_ROOMS.forEach((room, idx) => {
+      if (idx < farm.communityCenter.areasComplete.length) {
+        areasComplete[room] = Boolean(farm.communityCenter.areasComplete[idx]);
+      }
+    });
+  }
+  state.communityCenter = {
+    flagsByBundleId: {},
+    bundleDataByKey: {},
+    bundleDataById: {},
+    areasComplete,
+    modsDetected: Boolean(farm.modsDetected)
+  };
+  if (Array.isArray(farm.communityCenter?.bundles) && ccItems.length > 0) {
+    const doneByBundle = new Map(farm.communityCenter.bundles.map((b) => [b.bundleId, b.itemsDone || []]));
+    const indexByBundle = new Map();
+    ccItems.forEach((row) => {
+      const idx = indexByBundle.get(row.bundleId) || 0;
+      indexByBundle.set(row.bundleId, idx + 1);
+      const flags = doneByBundle.get(row.bundleId);
+      row.done = Array.isArray(flags) ? Boolean(flags[idx]) : false;
+    });
+  }
+
+  // Restaura ítems de cofres/nevera y llena el buscador inverso de regalos.
+  state.availableItems = Array.isArray(farm.availableItems) ? farm.availableItems : [];
+  syncChestGiftTagsFromSave();
+
+  // Restaura simulaciones de cultivos y tipo de procesado.
+  if (farm.simulations) {
+    if (farm.simulations.processType) {
+      state.processType = farm.simulations.processType;
+      if (processSelectSummary) processSelectSummary.value = state.processType;
+      if (processSelectEcon) processSelectEcon.value = state.processType;
+    }
+    if (farm.simulations.cropsBySeason) {
+      ['spring', 'summer', 'fall', 'winter'].forEach((season) => {
+        const list = farm.simulations.cropsBySeason[season];
+        if (Array.isArray(list)) {
+          state.activeCropsBySeason[season] = list.map((c) => ({ id: c.seedId, qty: c.qty }));
+        }
+      });
+    }
+  }
+}
+
+// Al abrir la página, intenta recuperar la última granja guardada en este navegador.
+async function loadSavedFarm() {
+  const storage = readFarmStorage();
+  if (!storage.currentToken) return;
+  try {
+    const response = await fetch(`/api/farms/${encodeURIComponent(storage.currentToken)}`);
+    if (response.status === 404 || response.status === 400) {
+      storage.currentToken = null;
+      writeFarmStorage(storage);
+      return;
+    }
+    if (!response.ok) return;
+    const farm = await response.json();
+    applySavedFarm(farm);
+  } catch (error) {
+    console.error('No se pudo recuperar la granja guardada:', error);
+  }
+}
+
+// Elimina la granja actual de Atlas y limpia su token del navegador (disponible para futuro botón).
+async function deleteSavedFarm() {
+  if (!state.farmToken) return false;
+  const token = state.farmToken;
+  const response = await fetch(`/api/farms/${encodeURIComponent(token)}`, { method: 'DELETE' });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`La API respondió ${response.status}`);
+  }
+  const storage = readFarmStorage();
+  if (storage.currentToken === token) storage.currentToken = null;
+  Object.keys(storage.byGameId).forEach((gid) => {
+    if (storage.byGameId[gid] === token) delete storage.byGameId[gid];
+  });
+  writeFarmStorage(storage);
+  state.farmToken = null;
+  return true;
+}
 
 const SKILLS_TREE = [
   {
@@ -722,7 +1018,10 @@ const state = {
   // cargada, ej. { Abigail: { points: 2749, status: 'Dating' } }. null = no hay partida.
   friendship: null,
   // Progreso del Centro Cívico leído de la partida cargada (null = no hay partida).
-  communityCenter: null
+  communityCenter: null,
+  // NUEVO: token y metadatos de la granja sincronizada con /api/farms.
+  farmToken: null,
+  farmMeta: { gameId: null, farmName: '', playerName: '', gameVersion: null, year: 1 }
 };
 
 // =========================================
@@ -850,7 +1149,17 @@ saveFileInput.addEventListener('change', (e) => {
       }
       state.availableItems = parseAvailableItemsSave(xml);
       syncChestGiftTagsFromSave();
+      // NUEVO: guarda metadatos del XML y persiste/actualiza la granja en /api/farms.
+      const playerNode = getXmlDirectChild(xml.documentElement, 'player');
+      state.farmMeta = {
+        gameId: getXmlDirectChild(xml.documentElement, 'uniqueIDForThisGame')?.textContent?.trim() || null,
+        farmName: farmNode?.textContent?.trim() || file.name,
+        playerName: getXmlDirectChild(playerNode, 'name')?.textContent?.trim() || '',
+        gameVersion: getXmlDirectChild(playerNode, 'gameVersion')?.textContent?.trim() || null,
+        year: Number(getXmlDirectChild(xml.documentElement, 'year')?.textContent) || 1
+      };
       syncAllViews();
+      saveCurrentFarmToApi({ isImport: true });
     } catch {
       saveFileName.textContent = `Cargado: ${file.name} (listo para backend)`;
     }
