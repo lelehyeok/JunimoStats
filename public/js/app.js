@@ -75,6 +75,7 @@ async function loadVillagers() {
   if (!response.ok) throw new Error(`La API respondió ${response.status}`);
   const apiVillagers = await response.json();
   villagers = apiVillagers.map(adaptVillager);
+  if (state.avableItems !== null) syncChestGiftTagsFromsave();
 }
 
 // Devuelve los aldeanos que se muestran: los que el juego muestra siempre y los que
@@ -130,7 +131,7 @@ const CC_AREA_ROOMS = ['Pantry', 'Crafts Room', 'Fish Tank', 'Boiler Room', 'Vau
 // Calidad mínima que pide el lote (mismos códigos que el XML: 1 plata, 2 oro, 4 iridio).
 const QUALITY_LABELS = { 1: 'plata', 2: 'oro', 4: 'iridio' };
 
-// NUEVO: el nombre de sala, la recompensa desbloqueable, las notas y las rutas ya llegan
+// El nombre de sala, la recompensa desbloqueable, las notas y las rutas ya llegan
 // desde /api/bundles (mezcladas en el seed desde scripts/bundleEditorial.js).
 // Aplana los lotes de la API a una fila por ítem, con la forma que ya usan los renders.
 // La clave de cada fila es "bundleId:posición" (no el itemId, porque hay ids repetidos,
@@ -414,6 +415,162 @@ function applyCommunityCenterFromSave() {
   });
 }
 
+// NUEVO: importa profesiones, niveles de habilidad e ítems de cofres y nevera desde el XML.
+// Profesiones de la partida: bloques de 6 por habilidad (0-5 agricultura, 6-11 pesca,
+// 12-17 recolección, 18-23 minería, 24-29 combate).
+const PROFESSION_BY_ID = {
+  0: { skill: 'farming', tier: 'lv5', id: 'rancher' },
+  1: { skill: 'farming', tier: 'lv5', id: 'tiller' },
+  2: { skill: 'farming', tier: 'lv10', id: 'coopmaster' },
+  3: { skill: 'farming', tier: 'lv10', id: 'shepherd' },
+  4: { skill: 'farming', tier: 'lv10', id: 'artisan' },
+  5: { skill: 'farming', tier: 'lv10', id: 'agriculturist' },
+  6: { skill: 'fishing', tier: 'lv5', id: 'fisher' },
+  7: { skill: 'fishing', tier: 'lv5', id: 'trapper' },
+  8: { skill: 'fishing', tier: 'lv10', id: 'angler' },
+  9: { skill: 'fishing', tier: 'lv10', id: 'pirate' },
+  10: { skill: 'fishing', tier: 'lv10', id: 'mariner' },
+  11: { skill: 'fishing', tier: 'lv10', id: 'luremaster' },
+  12: { skill: 'foraging', tier: 'lv5', id: 'forester' },
+  13: { skill: 'foraging', tier: 'lv5', id: 'gatherer' },
+  14: { skill: 'foraging', tier: 'lv10', id: 'lumberjack' },
+  15: { skill: 'foraging', tier: 'lv10', id: 'tapper' },
+  16: { skill: 'foraging', tier: 'lv10', id: 'botanist' },
+  17: { skill: 'foraging', tier: 'lv10', id: 'tracker' },
+  18: { skill: 'mining', tier: 'lv5', id: 'miner' },
+  19: { skill: 'mining', tier: 'lv5', id: 'geologist' },
+  20: { skill: 'mining', tier: 'lv10', id: 'blacksmith' },
+  21: { skill: 'mining', tier: 'lv10', id: 'prospector' },
+  22: { skill: 'mining', tier: 'lv10', id: 'excavator' },
+  23: { skill: 'mining', tier: 'lv10', id: 'gemologist' },
+  24: { skill: 'combat', tier: 'lv5', id: 'fighter' },
+  25: { skill: 'combat', tier: 'lv5', id: 'scout' },
+  26: { skill: 'combat', tier: 'lv10', id: 'brute' },
+  27: { skill: 'combat', tier: 'lv10', id: 'defender' },
+  28: { skill: 'combat', tier: 'lv10', id: 'acrobat' },
+  29: { skill: 'combat', tier: 'lv10', id: 'desperado' }
+};
+
+function getXmlXsiAttr(el, localName) {
+  if (!el) return null;
+  return (
+    el.getAttribute(`xsi:${localName}`) ||
+    el.getAttributeNS('http://www.w3.org/2001/XMLSchema-instance', localName) ||
+    null
+  );
+}
+
+// Lee profesiones (0-29 -> slugs de SKILLS_TREE) y los 5 niveles de habilidad del jugador.
+function parsePlayerSkillsSave(xml) {
+  const playerNode = getXmlDirectChild(xml && xml.documentElement, 'player');
+  if (!playerNode) return null;
+
+  const skills = {
+    farming: { lv5: null, lv10: null },
+    mining: { lv5: null, lv10: null },
+    foraging: { lv5: null, lv10: null },
+    fishing: { lv5: null, lv10: null },
+    combat: { lv5: null, lv10: null }
+  };
+
+  const profNode = getXmlDirectChild(playerNode, 'professions');
+  if (profNode) {
+    [...profNode.children].forEach((el) => {
+      if (el.tagName !== 'int') return;
+      const prof = PROFESSION_BY_ID[Number(el.textContent)];
+      if (prof) skills[prof.skill][prof.tier] = prof.id;
+    });
+  }
+
+  const readLevel = (tag) => {
+    const val = Number(getXmlDirectChild(playerNode, tag)?.textContent);
+    return Number.isFinite(val) ? val : 0;
+  };
+  const skillLevels = {
+    farming: readLevel('farmingLevel'),
+    mining: readLevel('miningLevel'),
+    foraging: readLevel('foragingLevel'),
+    fishing: readLevel('fishingLevel'),
+    combat: readLevel('combatLevel')
+  };
+
+  return { skills, skillLevels };
+}
+
+// Suma los objetos vanilla de todos los cofres del jugador y la nevera de FarmHouse,
+// agrupados por itemId + calidad (ignora herramientas, ropa, muebles y objetos de mods).
+function parseAvailableItemsSave(xml) {
+  const root = xml && xml.documentElement;
+  if (!root) return [];
+
+  const aggregated = new Map();
+  const collectFromItemsNode = (itemsNode) => {
+    if (!itemsNode) return;
+    [...itemsNode.children].forEach((item) => {
+      if (item.tagName !== 'Item') return;
+      if (getXmlXsiAttr(item, 'nil') === 'true') return;
+      const xsiType = getXmlXsiAttr(item, 'type');
+      // En Stardew, vinos, mermeladas y flores son ColoredObject; el resto de objetos, Object.
+      if (xsiType !== 'Object' && xsiType !== 'ColoredObject') return;
+      const itemId = getXmlDirectChild(item, 'itemId')?.textContent?.trim();
+      // Los objetos de mods llevan prefijo con punto (ej. Author.Mod_Item); se ignoran.
+      if (!itemId || itemId.includes('.')) return;
+      const stack = Number(getXmlDirectChild(item, 'stack')?.textContent) || 1;
+      const quality = Number(getXmlDirectChild(item, 'quality')?.textContent) || 0;
+      const key = `${itemId}:${quality}`;
+      const existing = aggregated.get(key);
+      if (existing) {
+        existing.quantity += stack;
+      } else {
+        aggregated.set(key, { itemId, quality, quantity: stack });
+      }
+    });
+  };
+
+  // Cofres colocados por el jugador en cualquier mapa o edificio (normales, grandes, mini-neveras).
+  xml.querySelectorAll('Object').forEach((obj) => {
+    if (getXmlXsiAttr(obj, 'type') !== 'Chest') return;
+    if (getXmlDirectChild(obj, 'playerChest')?.textContent !== 'true') return;
+    collectFromItemsNode(getXmlDirectChild(obj, 'items'));
+  });
+
+  // Nevera fija de la casa (hijo directo <fridge> de FarmHouse, no el booleano de los cofres).
+  const locationsNode = getXmlDirectChild(root, 'locations');
+  if (locationsNode) {
+    const farmHouse = [...locationsNode.children].find(
+      (loc) =>
+        loc.tagName === 'GameLocation' &&
+        (getXmlXsiAttr(loc, 'type') === 'FarmHouse' ||
+          getXmlDirectChild(loc, 'name')?.textContent === 'FarmHouse')
+    );
+    const fridgeNode = getXmlDirectChild(farmHouse, 'fridge');
+    collectFromItemsNode(getXmlDirectChild(fridgeNode, 'items'));
+  }
+
+  return [...aggregated.values()];
+}
+
+// Llena el buscador inverso de regalos (state.chestItems) con los regalos amados del catálogo
+// que aparecieron en los cofres o nevera de la partida cargada.
+function syncChestGiftTagsFromSave() {
+  if (!Array.isArray(state.availableItems) || villagers.length === 0) return;
+  const lovedNameById = new Map();
+  villagers.forEach((v) => {
+    v.loves.forEach((gift) => {
+      if (!lovedNameById.has(gift.itemId)) lovedNameById.set(gift.itemId, gift.name);
+    });
+  });
+
+  const foundNames = new Set();
+  state.availableItems.forEach((entry) => {
+    const name = lovedNameById.get(entry.itemId);
+    if (name) foundNames.add(name);
+  });
+  state.chestItems = [...foundNames].sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+
+
 const SKILLS_TREE = [
   {
     key: 'farming',
@@ -532,6 +689,12 @@ const state = {
     fishing: { lv5: null, lv10: null },
     combat: { lv5: null, lv10: null }
   },
+
+  // NUEVO: niveles de habilidad (0-10) leídos de la partida (null = no hay partida cargada).
+  skillLevels: null,
+  // NUEVO: objetos vanilla en cofres y nevera agrupados por { itemId, quality, quantity } (null = sin partida).
+  availableItems: null,
+
   // Los cultivos de ejemplo usan los IDs reales de semilla de la API. Invierno
   // empieza vacío porque casi no hay semillas que se compren con oro.
   activeCropsBySeason: {
@@ -678,6 +841,15 @@ saveFileInput.addEventListener('change', (e) => {
       // Lee el progreso del Centro Cívico de la partida y marca las casillas vanilla.
       state.communityCenter = parseCommunityCenterSave(xml);
       applyCommunityCenterFromSave();
+      // NUEVO: importa profesiones, niveles de habilidad e ítems de cofres y nevera.
+      const savedSkills = parsePlayerSkillsSave(xml);
+      if (savedSkills) {
+        state.skills = savedSkills.skills;
+        state.skillLevels = savedSkills.skillLevels;
+        renderSkillDropdowns();
+      }
+      state.availableItems = parseAvailableItemsSave(xml);
+      syncChestGiftTagsFromSave();
       syncAllViews();
     } catch {
       saveFileName.textContent = `Cargado: ${file.name} (listo para backend)`;
@@ -1185,7 +1357,7 @@ function renderCommunityCenter() {
       if (s.complete) rooms[s.room].done += 1;
     });
 
-    // NUEVO: cada tarjeta muestra la recompensa desbloqueable y el nombre de la sala desde la API.
+    // Cada tarjeta muestra la recompensa desbloqueable y el nombre de la sala desde la API.
     rewardsGrid.innerHTML = Object.entries(rooms)
       .filter(([, stats]) => stats.total > 0)
       .map(([, stats]) => {
@@ -1370,11 +1542,13 @@ function renderSkillDropdowns() {
       `;
     }).join('');
 
+    
+    const levelTag = state.skillLevels ? ` (Nv. ${state.skillLevels[skill.key]})` : '';
     return `
       <div class="skill-dropdown ${isOpen ? 'open' : ''}" data-dropdown="${skill.key}">
         <button type="button" class="skill-trigger" data-toggle-skill="${skill.key}" aria-expanded="${isOpen}">
           <span class="skill-trigger-head">
-            <span>${skill.label}</span>
+            <span>${skill.label}${levelTag}</span>
             <span class="skill-caret">v</span>
           </span>
           <span class="skill-summary">${getSkillSummaryText(skill)}</span>
