@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
 import Bundle, { ROOMS } from '../models/Bundle.js';
+import { ROOM_EDITORIAL, GOLD_BUNDLE_EDITORIAL, ITEM_EDITORIAL } from './bundleEditorial.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -66,11 +67,16 @@ export function buildBundles({
   bigCraftablesEs,
   fishJson,
   cropsJson,
+  roomEditorial = ROOM_EDITORIAL,
+  goldEditorial = GOLD_BUNDLE_EDITORIAL,
+  itemEditorial = ITEM_EDITORIAL,
 }) {
   const docs = [];
   const problems = [];
   const fishSeasons = buildFishSeasons(fishJson);
   const cropSeasons = buildCropSeasons(cropsJson);
+  const matchedEditorialKeys = new Set();
+  const matchedGoldKeys = new Set();
 
   // Busca el nombre de un objeto o de una maquina segun el tipo de recompensa.
   const resolveReward = (type, itemId) => {
@@ -90,6 +96,12 @@ export function buildBundles({
 
     if (!ROOMS.includes(room) || !Number.isInteger(bundleId)) {
       problems.push(`Bundle ${key}: sala o numero no reconocidos`);
+      continue;
+    }
+
+    const roomMeta = roomEditorial[room];
+    if (!roomMeta) {
+      problems.push(`Bundle ${key}: falta la sala "${room}" en bundleEditorial.js`);
       continue;
     }
 
@@ -136,19 +148,52 @@ export function buildBundles({
       else if (fishSeasons.has(itemId)) seasons = fishSeasons.get(itemId);
       else if (cropSeasons.has(itemId)) seasons = cropSeasons.get(itemId);
 
+      const itemKey = `${bundleId}:${items.length}`;
+      const editorial = itemEditorial[itemKey];
+      if (editorial) matchedEditorialKeys.add(itemKey);
+
       items.push({
         itemId,
         quantity: Number(quantity),
         minQuality: Number(minQuality),
         name: localizedName(obj, OBJECT_NAME_TOKEN, objectsEs),
         seasons,
+        note: editorial?.note ?? null,
+        deps: editorial?.deps ?? [],
       });
     }
 
     // Campo 4 vacio = hay que entregar todos
     const minRequired = fields[4] ? Number(fields[4]) : null;
+    const goldMeta = goldCost !== null ? goldEditorial[String(bundleId)] : null;
+    if (goldMeta) matchedGoldKeys.add(String(bundleId));
 
-    docs.push({ bundleId, key, room, name, reward, minRequired, goldCost, items });
+    docs.push({
+      bundleId,
+      key,
+      room,
+      roomName: roomMeta.name,
+      roomReward: roomMeta.reward,
+      name,
+      reward,
+      minRequired,
+      goldCost,
+      note: goldMeta?.note ?? null,
+      deps: goldMeta?.deps ?? [],
+      items,
+    });
+  }
+
+  // Avisa si alguna clave escrita a mano en bundleEditorial.js no coincide con ningun lote o item real.
+  for (const key of Object.keys(goldEditorial)) {
+    if (!matchedGoldKeys.has(key)) {
+      problems.push(`bundleEditorial.js: la clave de oro "${key}" no coincide con ningun lote de la Caja fuerte`);
+    }
+  }
+  for (const key of Object.keys(itemEditorial)) {
+    if (!matchedEditorialKeys.has(key)) {
+      problems.push(`bundleEditorial.js: la clave "${key}" no coincide con ningun ingrediente`);
+    }
   }
 
   return { docs, problems };
@@ -216,6 +261,13 @@ async function main() {
   console.log(`Bundles con oro (Boveda): ${docs.filter((d) => d.goldCost !== null).length}`);
   console.log(`Bundles con minRequired: ${docs.filter((d) => d.minRequired !== null).length}`);
   console.log(`Ingredientes en total: ${docs.reduce((n, d) => n + d.items.length, 0)}`);
+  const withEditorial = docs.reduce(
+    (n, d) => n + d.items.filter((i) => i.note !== null || i.deps.length > 0).length,
+    0
+  );
+  const goldWithEditorial = docs.filter((d) => d.goldCost !== null && (d.note !== null || d.deps.length > 0)).length;
+  console.log(`Ingredientes con capa editorial (nota/ruta): ${withEditorial} de ${docs.reduce((n, d) => n + d.items.length, 0)}`);
+  console.log(`Lotes de oro con capa editorial (nota/ruta): ${goldWithEditorial} de ${docs.filter((d) => d.goldCost !== null).length}`);
 
   if (dryRun) {
     console.log('Dry run: no se escribio nada en la base de datos.');

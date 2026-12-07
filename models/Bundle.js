@@ -38,6 +38,9 @@ const bundleItemSchema = new mongoose.Schema(
     name: localizedName,
     // Estaciones en las que se puede conseguir. [] = cualquier estacion.
     seasons: { type: [String], enum: SEASONS, default: [] },
+    // Capa editorial (escrita a mano en scripts/bundleEditorial.js): nota breve y ruta.
+    note: { type: String, default: null, trim: true },
+    deps: { type: [String], default: [] },
   },
   { _id: false }
 );
@@ -48,11 +51,17 @@ const bundleSchema = new mongoose.Schema(
     bundleId: { type: Number, required: true, unique: true },
     key: { type: String, required: true, trim: true }, // "Pantry/0"
     room: { type: String, enum: ROOMS, required: true },
+    // Nombre de la sala y recompensa que desbloquea (capa editorial).
+    roomName: localizedName,
+    roomReward: localizedName,
     name: localizedName, // "Spring Crops" / "Cultivos de primavera"
 
     reward: { type: rewardSchema, default: null }, // null en "The Missing"
     minRequired: { type: Number, default: null, min: 1 }, // null = hay que entregar todos
-    goldCost: { type: Number, default: null, min: 1 }, // solo la Boveda; items queda vacio
+    goldCost: { type: Number, default: null, min: 1 }, // solo la Caja fuerte; items queda vacio
+    // Capa editorial a nivel de lote (usada en los lotes de oro de la Caja fuerte).
+    note: { type: String, default: null, trim: true },
+    deps: { type: [String], default: [] },
 
     items: { type: [bundleItemSchema], default: [] },
   },

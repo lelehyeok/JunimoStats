@@ -124,51 +124,14 @@ let bundlesLoadFailed = false;
 // se deja fuera para que el progreso del Centro Cívico pueda llegar al 100%.
 const CC_EXCLUDED_ROOMS = ['Abandoned Joja Mart'];
 
-// NUEVO: orden de los 6 booleanos de areasComplete en el XML de la partida.
+// Orden de los 6 booleanos de areasComplete en el XML de la partida.
 const CC_AREA_ROOMS = ['Pantry', 'Crafts Room', 'Fish Tank', 'Boiler Room', 'Vault', 'Bulletin Board'];
-
-// Nombres de las salas en español para la rejilla de progreso.
-const ROOM_NAMES_ES = {
-  'Pantry': 'Despensa',
-  'Crafts Room': 'Sala de manualidades',
-  'Fish Tank': 'Pecera',
-  'Boiler Room': 'Sala de calderas',
-  'Vault': 'Cámara acorazada',
-  'Bulletin Board': 'Tablón de anuncios'
-};
 
 // Calidad mínima que pide el lote (mismos códigos que el XML: 1 plata, 2 oro, 4 iridio).
 const QUALITY_LABELS = { 1: 'plata', 2: 'oro', 4: 'iridio' };
 
-// TEMPORAL: notas y rutas escritas a mano, antes en CC_ITEMS. La clave es
-// "bundleId:posición del ítem dentro del lote". Se reemplazará por la capa editorial definitiva.
-const CC_EDITORIAL = {
-  '6:1': { // Peces fluviales · Pez gato
-    note: 'Río · Solo con lluvia',
-    deps: ['Comprar Caña de Fibra de Vidrio en tienda de Willy', 'Esperar día de lluvia en Primavera u Otoño', 'Pescar en el río del pueblo entre 6:00 y 24:00']
-  },
-  '3:0': { // Cultivos de calidad · Chirivía (x5, oro)
-    note: 'Usar fertilizante básico',
-    deps: ['Fabricar Fertilizante Básico con Savia', 'Plantar al menos 25 semillas de Chirivía antes del día 24', 'Cosechar y guardar 5 con estrella de oro']
-  },
-  '0:2': { // Cultivos de primavera · Coliflor
-    note: '12 días de crecimiento',
-    deps: ['Comprar semilla en Tienda de Pierre (80g)', 'Plantar a más tardar el día 16 de Primavera']
-  },
-  '10:0': { // Peces especiales · Pez globo
-    note: 'Océano · 12:00 a 16:00 Soleado',
-    deps: ['Subir nivel de Pesca o usar comida con bono de pesca', 'Ir a la playa en un día soleado de Verano entre 12:00 y 16:00']
-  },
-  '31:2': { // Chef · Trufa
-    note: 'Requiere Cerdo adulto',
-    deps: ['Construir Granero y mejorarlo a Granero Deluxe con Robin', 'Comprar Cerdo en Rancho de Marnie (16,000g)', 'Esperar 10 días de crecimiento', 'Dejarlo salir en día sin lluvia (Primavera/Verano/Otoño)']
-  },
-  '32:1': { // Estudio de campo · Concha de nautilo
-    note: 'Recolección en la playa',
-    deps: ['Visitar la playa durante días de Invierno', 'Revisar la arena al este y oeste del puente']
-  }
-};
-
+// NUEVO: el nombre de sala, la recompensa desbloqueable, las notas y las rutas ya llegan
+// desde /api/bundles (mezcladas en el seed desde scripts/bundleEditorial.js).
 // Aplana los lotes de la API a una fila por ítem, con la forma que ya usan los renders.
 // La clave de cada fila es "bundleId:posición" (no el itemId, porque hay ids repetidos,
 // como la madera en Construcción). Cada lote de la Bóveda es una sola fila marcada de oro.
@@ -184,6 +147,8 @@ function adaptBundles(apiBundles) {
         bundleId: bundle.bundleId,
         bundle: bundle.name.es,
         room: bundle.room,
+        roomName: bundle.roomName?.es || bundle.room,
+        roomReward: bundle.roomReward?.es || bundle.room,
         reward: rewardName,
         minRequired: bundle.minRequired, // null = hay que entregar todos
         done: false // empieza sin marcar; al cargar una partida se rellena con su progreso
@@ -197,15 +162,14 @@ function adaptBundles(apiBundles) {
           name: bundle.name.es,
           isGold: true,
           seasons: [],
-          note: `Entregar ${bundle.goldCost.toLocaleString('es')} de oro`,
-          deps: []
+          note: bundle.note || `Entregar ${bundle.goldCost.toLocaleString('es')} de oro`,
+          deps: Array.isArray(bundle.deps) ? bundle.deps : []
         });
         return;
       }
 
       bundle.items.forEach((item, index) => {
         const id = `${bundle.bundleId}:${index}`;
-        const editorial = CC_EDITORIAL[id];
         const quality = QUALITY_LABELS[item.minQuality] ? `Calidad ${QUALITY_LABELS[item.minQuality]} o superior` : '';
         const defaultNote = [`Cantidad: ${item.quantity}`, quality].filter(Boolean).join(' · ');
         rows.push({
@@ -215,8 +179,8 @@ function adaptBundles(apiBundles) {
           name: item.quantity > 1 ? `${item.name.es} (x${item.quantity})` : item.name.es,
           isGold: false,
           seasons: item.seasons, // [] = cualquier estación
-          note: editorial ? editorial.note : defaultNote,
-          deps: editorial ? editorial.deps : []
+          note: item.note || defaultNote,
+          deps: Array.isArray(item.deps) ? item.deps : []
         });
       });
     });
@@ -255,7 +219,14 @@ function getBundleStats() {
   const stats = new Map();
   ccItems.forEach((item) => {
     if (!stats.has(item.bundleId)) {
-      stats.set(item.bundleId, { room: item.room, minRequired: item.minRequired, total: 0, done: 0 });
+      stats.set(item.bundleId, {
+        room: item.room,
+        roomName: item.roomName,
+        roomReward: item.roomReward,
+        minRequired: item.minRequired,
+        total: 0,
+        done: 0
+      });
     }
     const s = stats.get(item.bundleId);
     s.total += 1;
@@ -268,7 +239,7 @@ function getBundleStats() {
   return stats;
 }
 
-// NUEVO: lectura del progreso del Centro Cívico desde el XML de la partida.
+// Lectura del progreso del Centro Cívico desde el XML de la partida.
 // Busca un hijo directo por nombre de etiqueta (más rápido y seguro en XML grande).
 function getXmlDirectChild(parent, tagName) {
   if (!parent || !parent.children) return null;
@@ -587,7 +558,7 @@ const state = {
   // Puntos y relación (Friendly, Dating, Married) de cada aldeano según la partida
   // cargada, ej. { Abigail: { points: 2749, status: 'Dating' } }. null = no hay partida.
   friendship: null,
-  // NUEVO: progreso del Centro Cívico leído de la partida cargada (null = no hay partida).
+  // Progreso del Centro Cívico leído de la partida cargada (null = no hay partida).
   communityCenter: null
 };
 
@@ -704,7 +675,7 @@ saveFileInput.addEventListener('change', (e) => {
         : null;
       populateVillagerSelect();
       fillHeartsFromSave();
-      // NUEVO: lee el progreso del Centro Cívico de la partida y marca las casillas vanilla.
+      // Lee el progreso del Centro Cívico de la partida y marca las casillas vanilla.
       state.communityCenter = parseCommunityCenterSave(xml);
       applyCommunityCenterFromSave();
       syncAllViews();
@@ -1183,9 +1154,9 @@ function renderCommunityCenter() {
   `).join('');
   }
 
-  // Barras por sala: lotes completos de cada sala (en el orden oficial de areasComplete).
+  // Barras por recompensa desbloqueable de cada sala (en el orden oficial de areasComplete).
   if (rewardsGrid) {
-    // NUEVO: aviso discreto si el <bundleData> de la partida difiere del vanilla.
+    // Aviso discreto si el <bundleData> de la partida difiere del vanilla.
     if (rewardsGrid.parentElement) {
       let notice = document.getElementById('cc-mods-notice');
       if (state.communityCenter?.modsDetected) {
@@ -1204,24 +1175,28 @@ function renderCommunityCenter() {
 
     const rooms = {};
     CC_AREA_ROOMS.forEach((room) => {
-      rooms[room] = { total: 0, done: 0 };
+      rooms[room] = { roomName: room, roomReward: room, total: 0, done: 0 };
     });
     bundleStats.forEach((s) => {
-      if (!rooms[s.room]) rooms[s.room] = { total: 0, done: 0 };
+      if (!rooms[s.room]) rooms[s.room] = { roomName: s.roomName, roomReward: s.roomReward, total: 0, done: 0 };
+      rooms[s.room].roomName = s.roomName;
+      rooms[s.room].roomReward = s.roomReward;
       rooms[s.room].total += 1;
       if (s.complete) rooms[s.room].done += 1;
     });
 
+    // NUEVO: cada tarjeta muestra la recompensa desbloqueable y el nombre de la sala desde la API.
     rewardsGrid.innerHTML = Object.entries(rooms)
       .filter(([, stats]) => stats.total > 0)
-      .map(([room, stats]) => {
+      .map(([, stats]) => {
       const rPct = Math.round((stats.done / stats.total) * 100);
       return `
       <div class="inv-slot reward-card">
         <div class="reward-head">
-          <span>${ROOM_NAMES_ES[room] || room}</span>
+          <span>${stats.roomReward}</span>
           <span>${rPct}% (${stats.done}/${stats.total})</span>
         </div>
+        <small>${stats.roomName}</small>
         <div class="progress-track">
           <div class="progress-fill" style="width: ${rPct}%"></div>
         </div>
