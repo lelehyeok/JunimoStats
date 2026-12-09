@@ -6,7 +6,7 @@
   <title>JunimoStats | Stardew Valley Analytics</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body data-season="spring">
@@ -39,7 +39,7 @@
 
       <div class="window-controls">
         <div class="search-slot">
-          <input type="search" id="global-search" placeholder="Buscar cultivo o aldeano...">
+          <input type="search" id="global-search" maxlength="50" placeholder="Buscar cultivo o aldeano...">
         </div>
         <button type="button" class="close-btn" id="reset-view-btn" title="Volver al resumen" aria-label="Volver al resumen">X</button>
       </div>
@@ -60,6 +60,7 @@
             <div class="farm-title-block">
               <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
               <span class="save-status" id="save-file-name">Sin partida cargada</span>
+              <span class="save-error" id="save-file-error" role="alert" hidden></span>
               <br>
               <button type="button" class="save-help-trigger" id="open-save-help-btn">
                 ¿Dónde está mi partida?
@@ -109,7 +110,7 @@
               <label for="season-select">Fecha:</label>
               <div class="date-controls">
                 <span>Día</span>
-                <input type="number" id="day-input" min="1" max="28" value="14">
+                <input type="number" id="day-input" min="1" max="28" step="1" inputmode="numeric" value="14">
                 <span>de</span>
                 <select id="season-select">
                   <option value="spring" selected>Primavera</option>
@@ -203,6 +204,7 @@
                 <h2>Peligro Estacional</h2>
                 <span class="season-pill" id="season-badge">Primavera</span>
               </header>
+              <div class="seasonal-feedback" id="seasonal-cc-feedback" role="status" aria-live="polite" hidden></div>
               <ul class="checklist" id="seasonal-cc-list">
                 <!-- Generado dinámicamente por estación -->
               </ul>
@@ -296,7 +298,7 @@
               </header>
 
               <div class="inventory-selector">
-                <input type="text" id="item-tag-input" list="gift-options" placeholder="Escribe un ítem y presiona Enter (ej. Café, Amatista)...">
+                <input type="text" id="item-tag-input" list="gift-options" maxlength="50" placeholder="Escribe un ítem y presiona Enter (ej. Café, Amatista)...">
                 <datalist id="gift-options"></datalist>
                 <button type="button" class="wood-btn-inline" id="add-tag-btn">Añadir</button>
               </div>
@@ -328,12 +330,12 @@
                 <div class="calc-inline-row">
                   <div class="form-field">
                     <label for="calc-current-hearts">Corazones actuales</label>
-                    <input type="number" id="calc-current-hearts" min="0" max="9" value="3">
+                    <input type="number" id="calc-current-hearts" min="0" max="14" step="1" inputmode="numeric" value="3">
                   </div>
 
                   <div class="form-field">
                     <label for="calc-target-hearts">Meta de corazones</label>
-                    <input type="number" id="calc-target-hearts" min="1" max="10" value="8">
+                    <input type="number" id="calc-target-hearts" min="1" max="14" step="1" inputmode="numeric" value="8">
                   </div>
                 </div>
 
@@ -402,6 +404,7 @@
                 </select>
               </header>
               <ul class="checklist" id="full-cc-list"></ul>
+              <div class="checklist-actions" id="cc-list-actions" hidden></div>
             </article>
 
             <article class="inv-panel">

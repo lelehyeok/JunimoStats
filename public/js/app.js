@@ -1034,6 +1034,52 @@ const weatherSelect = document.getElementById('weather-select');
 const budgetInput = document.getElementById('gold-budget');
 const processSelectSummary = document.getElementById('process-type');
 const processSelectEcon = document.getElementById('econ-process-type');
+const globalSearchInput = document.getElementById('global-search');
+
+const MAX_SEARCH_LENGTH = 50;
+const CC_LIST_INITIAL_COUNT = 6;
+let ccShowAll = false;
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function blockNonIntegerKeys(input) {
+  if (!input) return;
+  input.addEventListener('keydown', (e) => {
+    if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+      e.preventDefault();
+    }
+  });
+}
+
+function clampIntegerInput(input, min, max, fallback, { allowEmpty = false } = {}) {
+  const digitsOnly = String(input.value).replace(/\D+/g, '');
+  if (digitsOnly === '') {
+    if (allowEmpty) {
+      input.value = '';
+      return null;
+    }
+    input.value = String(fallback);
+    return fallback;
+  }
+  const clamped = Math.min(max, Math.max(min, parseInt(digitsOnly, 10)));
+  input.value = String(clamped);
+  return clamped;
+}
+
+if (globalSearchInput) {
+  globalSearchInput.addEventListener('input', () => {
+    if (globalSearchInput.value.length > MAX_SEARCH_LENGTH) {
+      globalSearchInput.value = globalSearchInput.value.slice(0, MAX_SEARCH_LENGTH);
+    }
+  });
+}
 
 // =========================================
 // 1. NAVEGACIÓN POR PESTAÑAS
@@ -1063,7 +1109,103 @@ document.getElementById('goto-rel-btn').addEventListener('click', () => switchTa
 // =========================================
 const saveFileInput = document.getElementById('save-file-input');
 const saveFileName = document.getElementById('save-file-name');
+const saveFileError = document.getElementById('save-file-error');
 const farmDisplayName = document.getElementById('farm-display-name');
+
+const MAX_SAVE_SIZE_BYTES = 50 * 1024 * 1024;
+const DISALLOWED_SAVE_EXTS = new Set([
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico',
+  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+  'zip', 'rar', '7z', 'tar', 'gz', 'exe', 'msi', 'dll', 'bat', 'cmd', 'ps1', 'sh',
+  'mp3', 'wav', 'ogg', 'mp4', 'mkv', 'avi', 'mov',
+  'js', 'ts', 'json', 'html', 'htm', 'css', 'md', 'csv', 'txt', 'psd', 'ai'
+]);
+
+function showSaveError(message) {
+  if (!saveFileError) return;
+  saveFileError.textContent = message;
+  saveFileError.hidden = false;
+}
+
+function clearSaveError() {
+  if (!saveFileError) return;
+  saveFileError.textContent = '';
+  saveFileError.hidden = true;
+}
+
+function validateStardewSaveFile(file) {
+  if (!file) return 'No se seleccionó ningún archivo.';
+  if (file.size === 0) return 'El archivo está vacío. Selecciona una partida válida de Stardew Valley.';
+  if (file.size > MAX_SAVE_SIZE_BYTES) {
+    return 'El archivo es demasiado grande para ser una partida de Stardew Valley.';
+  }
+
+  const lowerName = file.name.trim().toLowerCase();
+  if (lowerName === 'savegameinfo' || lowerName === 'savegameinfo_old') {
+    return 'Elegiste "SaveGameInfo". Selecciona el archivo principal de tu granja (sin extensión).';
+  }
+
+  const dotIdx = lowerName.lastIndexOf('.');
+  if (dotIdx > 0 && dotIdx < lowerName.length - 1) {
+    const ext = lowerName.slice(dotIdx + 1);
+    if (DISALLOWED_SAVE_EXTS.has(ext)) {
+      return 'Archivo no válido: solo se permiten archivos de partida de Stardew Valley.';
+    }
+  }
+
+  if (file.type && /^(image|audio|video)\//i.test(file.type)) {
+    return 'Archivo no válido: solo se permiten archivos de partida de Stardew Valley.';
+  }
+
+  return null;
+}
+
+function parseAndValidateStardewSaveXml(rawText) {
+  if (typeof rawText !== 'string') {
+    return { error: 'No se pudo leer el contenido del archivo.' };
+  }
+  const cleanText = rawText.replace(/^\uFEFF/, '').trim();
+  if (!cleanText || cleanText.includes('\u0000') || !cleanText.startsWith('<')) {
+    return { error: 'Archivo no válido: solo se permiten archivos de partida de Stardew Valley.' };
+  }
+
+  const parser = new DOMParser();
+  const xml = parser.parseFromString(cleanText, 'application/xml');
+  if (xml.querySelector('parsererror')) {
+    return { error: 'El archivo no tiene formato XML válido de Stardew Valley.' };
+  }
+
+  const root = xml.documentElement;
+  if (!root) {
+    return { error: 'El archivo no contiene datos de partida válidos.' };
+  }
+  if (root.localName === 'Farmer') {
+    return { error: 'Elegiste "SaveGameInfo". Selecciona el archivo principal de tu granja (raíz <SaveGame>).' };
+  }
+  if (root.localName !== 'SaveGame') {
+    return { error: 'Archivo no válido: no corresponde a una partida de Stardew Valley (<SaveGame>).' };
+  }
+
+  const playerNode = getXmlDirectChild(root, 'player');
+  const farmNode = playerNode ? getXmlDirectChild(playerNode, 'farmName') : null;
+  const seasonNode = getXmlDirectChild(root, 'currentSeason');
+  const dayNode = getXmlDirectChild(root, 'dayOfMonth');
+  const locationsNode = getXmlDirectChild(root, 'locations');
+  const gameIdNode = getXmlDirectChild(root, 'uniqueIDForThisGame');
+  const dayNum = Number(dayNode?.textContent);
+
+  if (
+    !playerNode ||
+    !farmNode?.textContent?.trim() ||
+    !seasonNode || !SEASON_NAMES[seasonNode.textContent] ||
+    !Number.isInteger(dayNum) || dayNum < 1 || dayNum > 28 ||
+    (!locationsNode && !gameIdNode)
+  ) {
+    return { error: 'El archivo XML no contiene la estructura de una partida de Stardew Valley.' };
+  }
+
+  return { xml, root, playerNode, farmNode, seasonNode, dayNode };
+}
 
 // Botón "Copiar ruta" de la ayuda para encontrar la partida. Copia al portapapeles la
 // ruta donde Windows guarda las partidas y avisa cuando termina; si el navegador no deja
@@ -1091,18 +1233,35 @@ saveFileInput.addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
 
-  saveFileName.textContent = `Archivo: ${file.name}`;
-  saveFileName.title = file.name;
+  const fileError = validateStardewSaveFile(file);
+  if (fileError) {
+    showSaveError(fileError);
+    e.target.value = '';
+    return;
+  }
+
+  clearSaveError();
 
   const reader = new FileReader();
+  reader.onerror = () => {
+    showSaveError('No se pudo leer el archivo seleccionado.');
+    e.target.value = '';
+  };
   reader.onload = () => {
     try {
-      const parser = new DOMParser();
-      const xml = parser.parseFromString(reader.result, 'application/xml');
-      const farmNode = xml.querySelector('player > farmName');
-      const moneyNode = xml.querySelector('player > money');
-      const seasonNode = xml.querySelector('currentSeason');
-      const dayNode = xml.querySelector('dayOfMonth');
+      const parsed = parseAndValidateStardewSaveXml(reader.result);
+      if (parsed.error) {
+        showSaveError(parsed.error);
+        e.target.value = '';
+        return;
+      }
+
+      const { xml, root, playerNode, farmNode, seasonNode, dayNode } = parsed;
+      const moneyNode = getXmlDirectChild(playerNode, 'money');
+
+      clearSaveError();
+      saveFileName.textContent = `Archivo: ${file.name}`;
+      saveFileName.title = file.name;
 
       if (farmNode && farmNode.textContent) {
         farmDisplayName.textContent = `Granja ${farmNode.textContent}`;
@@ -1151,18 +1310,19 @@ saveFileInput.addEventListener('change', (e) => {
       state.availableItems = parseAvailableItemsSave(xml);
       syncChestGiftTagsFromSave();
       // NUEVO: guarda metadatos del XML y persiste/actualiza la granja en /api/farms.
-      const playerNode = getXmlDirectChild(xml.documentElement, 'player');
       state.farmMeta = {
-        gameId: getXmlDirectChild(xml.documentElement, 'uniqueIDForThisGame')?.textContent?.trim() || null,
+        gameId: getXmlDirectChild(root, 'uniqueIDForThisGame')?.textContent?.trim() || null,
         farmName: farmNode?.textContent?.trim() || file.name,
         playerName: getXmlDirectChild(playerNode, 'name')?.textContent?.trim() || '',
         gameVersion: getXmlDirectChild(playerNode, 'gameVersion')?.textContent?.trim() || null,
-        year: Number(getXmlDirectChild(xml.documentElement, 'year')?.textContent) || 1
+        year: Number(getXmlDirectChild(root, 'year')?.textContent) || 1
       };
       syncAllViews();
       saveCurrentFarmToApi({ isImport: true });
+      e.target.value = '';
     } catch {
-      saveFileName.textContent = `Cargado: ${file.name} (listo para backend)`;
+      showSaveError('Ocurrió un error al procesar el archivo. Asegúrate de elegir una partida válida de Stardew Valley.');
+      e.target.value = '';
     }
   };
   reader.readAsText(file);
@@ -1341,11 +1501,29 @@ document.getElementById('add-crop-form').addEventListener('submit', (e) => {
 // Gráfica de dispersión ligera en Canvas (sin dependencias externas)
 function drawScatterChart() {
   const canvas = document.getElementById('crops-scatter-chart');
-  if (!canvas) return;
+  if (!canvas || !canvas.parentElement) return;
+
+  const container = canvas.parentElement;
+  const styles = getComputedStyle(container);
+  const cssW = Math.floor(
+    container.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight)
+  );
+  const cssH = Math.floor(
+    container.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom)
+  );
+  if (cssW <= 0 || cssH <= 0) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const targetW = Math.round(cssW * dpr);
+  const targetH = Math.round(cssH * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+
   const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
 
   const catalog = getSeasonCrops(state.season); // Cultivos de la estación, desde la API
   const activeList = state.activeCropsBySeason[state.season] || [];
@@ -1358,19 +1536,35 @@ function drawScatterChart() {
     })
     .filter(Boolean);
 
-  const pad = 42;
+  const padLeft = 50;
+  const padRight = 24;
+  const padTop = 22;
+  const padBottom = 34;
+  const plotW = Math.max(40, cssW - padLeft - padRight);
+  const plotH = Math.max(40, cssH - padTop - padBottom);
+
+  // Ejes principales
   ctx.strokeStyle = '#7e4926';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(pad, 15);
-  ctx.lineTo(pad, h - pad);
-  ctx.lineTo(w - 20, h - pad);
+  ctx.moveTo(padLeft, padTop);
+  ctx.lineTo(padLeft, padTop + plotH);
+  ctx.lineTo(padLeft + plotW, padTop + plotH);
   ctx.stroke();
 
   if (points.length === 0) {
     ctx.fillStyle = '#7e4926';
-    ctx.font = '20px VT323, monospace';
-    ctx.fillText('Agrega cultivos en la pestaña Economía para graficar', pad + 40, h / 2);
+    ctx.font = '22px VT323, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      'Agrega cultivos en la pestaña Economía para graficar',
+      padLeft + plotW / 2,
+      padTop + plotH / 2,
+      plotW - 24
+    );
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
     return;
   }
 
@@ -1378,19 +1572,71 @@ function drawScatterChart() {
   const maxY = Math.max(10, ...points.map((p) => p.y)) * 1.2;
   const accentColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#d948a0';
 
+  // Guías discretas y marcas en ejes
+  const ticks = 4;
+  ctx.font = '600 12px Rubik, sans-serif';
+  ctx.fillStyle = '#7e4926';
+  for (let i = 1; i <= ticks; i++) {
+    const ratio = i / ticks;
+    const gy = padTop + plotH - ratio * plotH;
+    const gx = padLeft + ratio * plotW;
+
+    ctx.strokeStyle = 'rgba(126, 73, 38, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padLeft + 1, gy);
+    ctx.lineTo(padLeft + plotW, gy);
+    ctx.moveTo(gx, padTop);
+    ctx.lineTo(gx, padTop + plotH - 1);
+    ctx.stroke();
+
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.round(maxY * ratio)}g`, padLeft - 6, gy);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`${Math.round(maxX * ratio)}g`, gx, padTop + plotH + 8);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '19px VT323, monospace';
+
   points.forEach((pt) => {
-    const px = pad + (pt.x / maxX) * (w - pad - 45);
-    const py = h - pad - (pt.y / maxY) * (h - pad - 30);
+    const px = padLeft + (pt.x / maxX) * plotW;
+    const py = padTop + plotH - (pt.y / maxY) * plotH;
 
     ctx.fillStyle = accentColor;
     ctx.fillRect(px - 6, py - 6, 12, 12);
     ctx.strokeStyle = '#5b2b10';
+    ctx.lineWidth = 2;
     ctx.strokeRect(px - 6, py - 6, 12, 12);
 
+    const label = `${pt.name} (${pt.y}g/d)`;
+    const labelW = ctx.measureText(label).width;
+    const drawLeft = px + 10 + labelW > cssW - 8;
+    const clampedY = Math.min(padTop + plotH - 10, Math.max(padTop + 10, py));
+
     ctx.fillStyle = '#441f0b';
-    ctx.font = '18px VT323, monospace';
-    ctx.fillText(`${pt.name} (${pt.y}g/d)`, px + 10, py + 5);
+    ctx.textAlign = drawLeft ? 'right' : 'left';
+    ctx.fillText(label, drawLeft ? px - 10 : px + 10, clampedY);
   });
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+}
+
+// Redibuja la gráfica si cambia el tamaño del contenedor (ej. al cargarse Peligro Estacional o cambiar ventana)
+const chartContainerEl = document.querySelector('.chart-container');
+if (chartContainerEl && typeof ResizeObserver !== 'undefined') {
+  const chartResizeObserver = new ResizeObserver(() => {
+    drawScatterChart();
+  });
+  chartResizeObserver.observe(chartContainerEl);
+}
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => drawScatterChart());
 }
 
 // =========================================
@@ -1404,7 +1650,7 @@ function renderRelations() {
   const summaryBox = document.getElementById('summary-villager-results');
 
   tagsBox.innerHTML = state.chestItems.map((item, idx) => `
-    <span class="inv-tag">${item} <button type="button" data-remove-tag="${idx}" aria-label="Quitar">x</button></span>
+    <span class="inv-tag" title="${escapeHtml(item)}"><span class="inv-tag-text">${escapeHtml(item)}</span> <button type="button" data-remove-tag="${idx}" aria-label="Quitar">x</button></span>
   `).join('');
 
   tagsBox.querySelectorAll('[data-remove-tag]').forEach((btn) => {
@@ -1492,7 +1738,7 @@ if (sharedVillagerSelect) sharedVillagerSelect.addEventListener('change', render
 
 function addChestTag() {
   const input = document.getElementById('item-tag-input');
-  const val = input.value.trim();
+  const val = input.value.trim().slice(0, MAX_SEARCH_LENGTH);
   if (!val) return;
   if (!state.chestItems.some((i) => i.toLowerCase() === val.toLowerCase())) {
     state.chestItems.push(val);
@@ -1501,8 +1747,14 @@ function addChestTag() {
   renderRelations();
 }
 
+const itemTagInput = document.getElementById('item-tag-input');
 document.getElementById('add-tag-btn').addEventListener('click', addChestTag);
-document.getElementById('item-tag-input').addEventListener('keydown', (e) => {
+itemTagInput.addEventListener('input', () => {
+  if (itemTagInput.value.length > MAX_SEARCH_LENGTH) {
+    itemTagInput.value = itemTagInput.value.slice(0, MAX_SEARCH_LENGTH);
+  }
+});
+itemTagInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
     addChestTag();
@@ -1538,24 +1790,36 @@ function fillHeartsFromSave() {
   }
 }
 
+function getHeartInputMax(villager, cap) {
+  return (villager && villager.canBeRomanced) || cap === 14 ? 14 : 10;
+}
+
 // Ahora usa al aldeano elegido: respeta su máximo de corazones, usa los
 // puntos exactos de la partida y sugiere regalos que ama.
 function updateHeartCalculator() {
   const villager = villagers.find((v) => v.key === document.getElementById('calc-villager').value);
   const saved = getSavedFriendship(villager);
   const cap = villager ? getHeartCap(villager, saved && saved.status) : 10;
+  const inputMax = getHeartInputMax(villager, cap);
 
   const currentInput = document.getElementById('calc-current-hearts');
   const targetInput = document.getElementById('calc-target-hearts');
-  currentInput.max = cap;
-  targetInput.max = cap;
+  currentInput.max = inputMax;
+  targetInput.max = inputMax;
+
+  if (currentInput.value !== '') {
+    clampIntegerInput(currentInput, 0, inputMax, 0, { allowEmpty: true });
+  }
+  if (targetInput.value !== '') {
+    clampIntegerInput(targetInput, 1, inputMax, Math.min(8, inputMax), { allowEmpty: true });
+  }
 
   const ptsPerGift = Number(document.getElementById('calc-gift-tier').value) || 80;
-  const wantedTarget = Number(targetInput.value) || 8;
+  const wantedTarget = Math.min(inputMax, Math.max(1, Number(targetInput.value) || Math.min(8, inputMax)));
   const target = Math.min(wantedTarget, cap);
   const currentPts = currentInput.dataset.points
     ? Number(currentInput.dataset.points)
-    : (Number(currentInput.value) || 0) * 250;
+    : Math.min(inputMax, Math.max(0, Number(currentInput.value) || 0)) * 250;
   const out = document.getElementById('heart-calc-text');
   const lines = [];
 
@@ -1590,23 +1854,72 @@ function updateHeartCalculator() {
   out.innerHTML = lines.join('<br>');
 }
 
+const calcCurrentHeartsInput = document.getElementById('calc-current-hearts');
+const calcTargetHeartsInput = document.getElementById('calc-target-hearts');
+blockNonIntegerKeys(calcCurrentHeartsInput);
+blockNonIntegerKeys(calcTargetHeartsInput);
+
 // Al cambiar de aldeano se rellenan los corazones con los de la partida; si escribes
 // los corazones a mano, se dejan de usar los puntos exactos de la partida.
-document.getElementById('calc-villager').addEventListener('input', () => {
+document.getElementById('calc-villager').addEventListener('change', () => {
   fillHeartsFromSave();
   updateHeartCalculator();
 });
-document.getElementById('calc-current-hearts').addEventListener('input', () => {
-  delete document.getElementById('calc-current-hearts').dataset.points;
+calcCurrentHeartsInput.addEventListener('input', () => {
+  delete calcCurrentHeartsInput.dataset.points;
   updateHeartCalculator();
 });
-['calc-target-hearts', 'calc-gift-tier'].forEach((id) => {
-  document.getElementById(id).addEventListener('input', updateHeartCalculator);
+calcCurrentHeartsInput.addEventListener('blur', () => {
+  const maxVal = Number(calcCurrentHeartsInput.max) || 14;
+  clampIntegerInput(calcCurrentHeartsInput, 0, maxVal, 0);
+  updateHeartCalculator();
 });
+calcTargetHeartsInput.addEventListener('input', updateHeartCalculator);
+calcTargetHeartsInput.addEventListener('blur', () => {
+  const maxVal = Number(calcTargetHeartsInput.max) || 14;
+  clampIntegerInput(calcTargetHeartsInput, 1, maxVal, Math.min(8, maxVal));
+  updateHeartCalculator();
+});
+document.getElementById('calc-gift-tier').addEventListener('change', updateHeartCalculator);
 
 // =========================================
 // 5. CENTRO COMUNITARIO
 // =========================================
+let seasonalFeedbackTimer = null;
+let seasonalRerenderTimer = null;
+
+function showSeasonalFeedback(message, { undoItem = null, isUndo = false } = {}) {
+  const box = document.getElementById('seasonal-cc-feedback');
+  if (!box) return;
+
+  clearTimeout(seasonalFeedbackTimer);
+  box.classList.toggle('is-undo', isUndo);
+  box.hidden = false;
+  box.innerHTML = `
+    <span>${escapeHtml(message)}</span>
+    ${undoItem ? '<button type="button" class="seasonal-undo-btn" id="seasonal-undo-btn">Deshacer</button>' : ''}
+  `;
+
+  if (undoItem) {
+    const undoBtn = document.getElementById('seasonal-undo-btn');
+    if (undoBtn) {
+      undoBtn.addEventListener('click', () => {
+        clearTimeout(seasonalRerenderTimer);
+        seasonalRerenderTimer = null;
+        undoItem.done = false;
+        renderCommunityCenter();
+        scheduleFarmSync();
+        showSeasonalFeedback(`Se desmarcó "${undoItem.name}".`, { isUndo: true });
+      });
+    }
+  }
+
+  seasonalFeedbackTimer = setTimeout(() => {
+    box.hidden = true;
+    box.innerHTML = '';
+  }, isUndo ? 2500 : 4500);
+}
+
 function renderCommunityCenter() {
   const kpiProgress = document.getElementById('kpi-cc-progress');
   const kpiSub = document.getElementById('kpi-cc-sub');
@@ -1614,6 +1927,7 @@ function renderCommunityCenter() {
   const summaryList = document.getElementById('seasonal-cc-list');
   const rewardsGrid = document.getElementById('cc-rewards-grid');
   const fullList = document.getElementById('full-cc-list');
+  const fullListActions = document.getElementById('cc-list-actions');
   const filterSelect = document.getElementById('cc-filter-select');
 
   // Sin lotes (API caída o aún cargando): avisos en vez de mostrar números inventados.
@@ -1627,6 +1941,10 @@ function renderCommunityCenter() {
     if (summaryList) summaryList.innerHTML = `<li><small>${message}</small></li>`;
     if (rewardsGrid) rewardsGrid.innerHTML = `<p class="dep-empty">${message}</p>`;
     if (fullList) fullList.innerHTML = `<li><small>${message}</small></li>`;
+    if (fullListActions) {
+      fullListActions.hidden = true;
+      fullListActions.innerHTML = '';
+    }
     return;
   }
 
@@ -1715,7 +2033,7 @@ function renderCommunityCenter() {
     }).join('');
   }
 
-  // Lista completa filtrable
+  // Lista completa filtrable (acortada con botón "Ver más" / "Ver menos")
   if (fullList) {
     const filter = filterSelect ? filterSelect.value : 'all';
     const filtered = ccItems.filter((item) => {
@@ -1724,7 +2042,15 @@ function renderCommunityCenter() {
       return true;
     });
 
-    fullList.innerHTML = filtered.map((item) => `
+    if (filtered.length === 0) {
+      fullList.innerHTML = '<li><small>No hay ítems para este filtro.</small></li>';
+      if (fullListActions) {
+        fullListActions.hidden = true;
+        fullListActions.innerHTML = '';
+      }
+    } else {
+      const visibleItems = ccShowAll ? filtered : filtered.slice(0, CC_LIST_INITIAL_COUNT);
+      fullList.innerHTML = visibleItems.map((item) => `
     <li class="${item.done ? 'completed' : ''}">
       <label>
         <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''}>
@@ -1736,16 +2062,63 @@ function renderCommunityCenter() {
       <button type="button" class="btn-mini" data-cc-dep="${item.id}">Ver ruta</button>
     </li>
   `).join('');
+
+      if (fullListActions) {
+        if (filtered.length > CC_LIST_INITIAL_COUNT) {
+          const remaining = filtered.length - CC_LIST_INITIAL_COUNT;
+          fullListActions.hidden = false;
+          fullListActions.innerHTML = `<button type="button" class="wood-btn" id="cc-toggle-more-btn">${ccShowAll ? 'Ver menos' : `Ver más (${remaining} restantes)`}</button>`;
+          document.getElementById('cc-toggle-more-btn').addEventListener('click', () => {
+            ccShowAll = !ccShowAll;
+            renderCommunityCenter();
+          });
+        } else {
+          fullListActions.hidden = true;
+          fullListActions.innerHTML = '';
+        }
+      }
+    }
   }
 
   document.querySelectorAll('[data-cc-toggle]').forEach((cb) => {
     cb.addEventListener('change', () => {
       const target = ccItems.find((i) => i.id === cb.dataset.ccToggle);
-      if (target) {
-        target.done = cb.checked;
-        renderCommunityCenter();
-        scheduleFarmSync();
+      if (!target) return;
+
+      const isFromSeasonal = Boolean(cb.closest('#seasonal-cc-list'));
+      const wasBundleComplete = getBundleStats().get(target.bundleId)?.complete;
+      target.done = cb.checked;
+      scheduleFarmSync();
+
+      if (isFromSeasonal && target.done) {
+        const isBundleNowComplete = !wasBundleComplete && getBundleStats().get(target.bundleId)?.complete;
+        const msg = isBundleNowComplete
+          ? `✓ ${target.name} obtenido · ¡Lote "${target.bundle}" completado!`
+          : `✓ ${target.name} marcado como obtenido`;
+
+        showSeasonalFeedback(msg, { undoItem: target });
+
+        const li = cb.closest('li');
+        if (li) {
+          cb.disabled = true;
+          li.classList.add('is-obtained');
+          if (!li.querySelector('.obtained-badge')) {
+            const badge = document.createElement('span');
+            badge.className = 'obtained-badge';
+            badge.textContent = '¡Obtenido!';
+            li.appendChild(badge);
+          }
+        }
+
+        clearTimeout(seasonalRerenderTimer);
+        seasonalRerenderTimer = setTimeout(() => {
+          seasonalRerenderTimer = null;
+          renderCommunityCenter();
+        }, 380);
+        return;
       }
+
+      renderCommunityCenter();
     });
   });
 
@@ -1764,7 +2137,10 @@ function renderCommunityCenter() {
   });
 }
 
-document.getElementById('cc-filter-select').addEventListener('change', renderCommunityCenter);
+document.getElementById('cc-filter-select').addEventListener('change', () => {
+  ccShowAll = false;
+  renderCommunityCenter();
+});
 
 // =========================================
 // 6. SINCRONIZACIÓN GLOBAL DEL HUD
@@ -1791,12 +2167,23 @@ seasonSelect.addEventListener('change', (e) => {
   scheduleFarmSync();
 });
 
-dayInput.addEventListener('input', (e) => {
-  state.day = Math.min(28, Math.max(1, Number(e.target.value) || 1));
+blockNonIntegerKeys(dayInput);
+
+dayInput.addEventListener('input', () => {
+  const val = clampIntegerInput(dayInput, 1, 28, state.day, { allowEmpty: true });
+  if (val === null) return;
+  state.day = val;
   renderEconomyTable();
   drawScatterChart();
   renderRelations();
   scheduleFarmSync();
+});
+
+dayInput.addEventListener('blur', () => {
+  state.day = clampIntegerInput(dayInput, 1, 28, state.day, { allowEmpty: false });
+  renderEconomyTable();
+  drawScatterChart();
+  renderRelations();
 });
 
 weatherSelect.addEventListener('change', (e) => {
