@@ -201,8 +201,14 @@
               </header>
               <div class="chart-container">
                 <canvas id="crops-scatter-chart" width="640" height="260"></canvas>
+                <div class="chart-tooltip" id="chart-tooltip" hidden></div>
               </div>
-              <p class="chart-caption">Eje X: Costo de semilla (g) · Eje Y: Ganancia neta por día (g/día)</p>
+              <div class="chart-legend" aria-label="Leyenda de la gráfica">
+                <span class="legend-item"><span class="legend-swatch is-best"></span>Mejor cultivo hoy</span>
+                <span class="legend-item"><span class="legend-swatch is-ok"></span>A tiempo y rentable</span>
+                <span class="legend-item"><span class="legend-swatch is-bad"></span>Pérdida o fuera de plazo</span>
+                <span class="legend-tip">Pasa el cursor por un punto para ver el detalle</span>
+              </div>
             </article>
 
             <article class="inv-panel alert-card">

@@ -1862,7 +1862,11 @@ document.getElementById('add-crop-form').addEventListener('submit', (e) => {
   scheduleFarmSync();
 });
 
-// Gráfica de dispersión ligera en Canvas (sin dependencias externas)
+let chartHitTargets = [];
+let hoveredChartCropId = null;
+
+// NUEVO: gráfica de dispersión en Canvas con títulos en ejes, colores por estado,
+// separación de etiquetas y tooltip interactivo al pasar el cursor.
 function drawScatterChart() {
   const canvas = document.getElementById('crops-scatter-chart');
   if (!canvas || !canvas.parentElement) return;
@@ -1896,14 +1900,34 @@ function drawScatterChart() {
       const crop = catalog.find((c) => c.id === entry.id);
       if (!crop) return null;
       const m = calcCropMetrics(crop, entry.qty);
-      return { name: crop.name, x: crop.seedCost, y: m.profitPerDay };
+      return {
+        id: crop.id,
+        name: crop.name,
+        qty: entry.qty,
+        x: crop.seedCost,
+        y: m.profitPerDay,
+        totalCost: m.totalCost,
+        totalProfit: m.totalProfit,
+        effectiveGrow: m.effectiveGrow,
+        regrow: crop.regrow,
+        lastDayLabel: m.lastDayLabel,
+        canHarvest: m.canHarvest,
+        isBest: false
+      };
     })
     .filter(Boolean);
 
-  const padLeft = 50;
-  const padRight = 24;
-  const padTop = 22;
-  const padBottom = 34;
+  // Marca el mejor cultivo a tiempo para resaltarlo igual que en el KPI 1.
+  let bestPoint = null;
+  points.forEach((pt) => {
+    if (pt.canHarvest && (!bestPoint || pt.y > bestPoint.y)) bestPoint = pt;
+  });
+  if (bestPoint) bestPoint.isBest = true;
+
+  const padLeft = 64;
+  const padRight = 22;
+  const padTop = 30;
+  const padBottom = 46;
   const plotW = Math.max(40, cssW - padLeft - padRight);
   const plotH = Math.max(40, cssH - padTop - padBottom);
 
@@ -1916,7 +1940,21 @@ function drawScatterChart() {
   ctx.lineTo(padLeft + plotW, padTop + plotH);
   ctx.stroke();
 
+  // Títulos explícitos en ambos ejes
+  ctx.fillStyle = '#7e4926';
+  ctx.font = '700 11px Rubik, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('Ganancia/día (g/d)', 4, padTop - 8);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('Costo por semilla (g)', padLeft + plotW / 2, cssH - 2);
+
   if (points.length === 0) {
+    chartHitTargets = [];
+    const tooltip = document.getElementById('chart-tooltip');
+    if (tooltip) tooltip.hidden = true;
     ctx.fillStyle = '#7e4926';
     ctx.font = '22px VT323, monospace';
     ctx.textAlign = 'center';
@@ -1932,6 +1970,15 @@ function drawScatterChart() {
     return;
   }
 
+  // Guía de lectura en la esquina superior derecha
+  if (cssW >= 360) {
+    ctx.fillStyle = 'rgba(126, 73, 38, 0.78)';
+    ctx.font = '600 10.5px Rubik, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('↑ Más rentable · ← Más barato', padLeft + plotW, padTop - 8);
+  }
+
   // Escala el eje Y con soporte para ganancias negativas (ej. Café) sin salirse del gráfico.
   const maxX = Math.max(100, ...points.map((p) => p.x)) * 1.15;
   const rawMinY = Math.min(0, ...points.map((p) => p.y));
@@ -1941,9 +1988,16 @@ function drawScatterChart() {
   const yToCanvas = (val) => padTop + plotH - ((val - minY) / rangeY) * plotH;
   const accentColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#d948a0';
 
+  // Si hay cultivos con pérdida, sombreado rojo muy suave y línea guía en 0g/d.
+  if (minY < 0) {
+    const zeroY = yToCanvas(0);
+    ctx.fillStyle = 'rgba(184, 41, 47, 0.08)';
+    ctx.fillRect(padLeft + 1, zeroY, plotW - 1, padTop + plotH - zeroY - 1);
+  }
+
   // Guías discretas y marcas en ejes
   const ticks = 4;
-  ctx.font = '600 12px Rubik, sans-serif';
+  ctx.font = '600 11px Rubik, sans-serif';
   ctx.fillStyle = '#7e4926';
   for (let i = 1; i <= ticks; i++) {
     const ratio = i / ticks;
@@ -1962,18 +2016,17 @@ function drawScatterChart() {
 
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(valY)}g`, padLeft - 6, gy);
+    ctx.fillText(`${Math.round(valY)}g/d`, padLeft - 6, gy);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(`${Math.round(maxX * ratio)}g`, gx, padTop + plotH + 8);
+    ctx.fillText(`${Math.round(maxX * ratio)}g`, gx, padTop + plotH + 6);
   }
 
-  // Si hay cultivos con pérdida, dibuja una línea guía en 0g para distinguir ganancia vs pérdida.
   if (minY < 0) {
     const zeroY = yToCanvas(0);
     ctx.save();
-    ctx.strokeStyle = 'rgba(161, 43, 28, 0.45)';
+    ctx.strokeStyle = 'rgba(184, 41, 47, 0.5)';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
@@ -1983,35 +2036,168 @@ function drawScatterChart() {
     ctx.restore();
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillText('0g', padLeft - 6, zeroY);
+    ctx.fillStyle = '#b8292f';
+    ctx.fillText('0g/d', padLeft - 6, zeroY);
   }
 
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '19px VT323, monospace';
-
-  points.forEach((pt) => {
+  // Calcula posiciones de puntos y evita que sus etiquetas se encimen.
+  ctx.font = '18px VT323, monospace';
+  const plotted = points.map((pt) => {
     const px = padLeft + (pt.x / maxX) * plotW;
-    const py = Math.min(padTop + plotH - 6, Math.max(padTop + 6, yToCanvas(pt.y)));
+    const py = Math.min(padTop + plotH - 7, Math.max(padTop + 7, yToCanvas(pt.y)));
+    const sign = pt.y > 0 ? '+' : '';
+    const prefix = pt.isBest ? '★ ' : '';
+    const label = `${prefix}${pt.name} (${sign}${pt.y}g/d)`;
+    const labelW = ctx.measureText(label).width;
+    const drawLeft = px + 11 + labelW > cssW - 6;
+    const lx1 = drawLeft ? px - 11 - labelW : px + 11;
+    const lx2 = drawLeft ? px - 11 : px + 11 + labelW;
+    return {
+      pt,
+      px,
+      py,
+      label,
+      drawLeft,
+      lx1,
+      lx2,
+      labelY: Math.min(padTop + plotH - 10, Math.max(padTop + 10, py))
+    };
+  });
 
-    ctx.fillStyle = accentColor;
-    ctx.fillRect(px - 6, py - 6, 12, 12);
+  // Ordena de arriba a abajo y desplaza ligeramente etiquetas que choquen entre sí.
+  const sortedForLabels = [...plotted].sort((a, b) => a.labelY - b.labelY);
+  for (let i = 1; i < sortedForLabels.length; i += 1) {
+    const cur = sortedForLabels[i];
+    for (let j = 0; j < i; j += 1) {
+      const prev = sortedForLabels[j];
+      const xOverlap = cur.lx1 < prev.lx2 + 6 && cur.lx2 + 6 > prev.lx1;
+      if (xOverlap && Math.abs(cur.labelY - prev.labelY) < 16) {
+        cur.labelY = Math.min(padTop + plotH - 10, prev.labelY + 16);
+      }
+    }
+  }
+
+  chartHitTargets = [];
+  plotted.forEach((item) => {
+    const { pt, px, py, label, drawLeft, labelY } = item;
+    const isBad = !pt.canHarvest || pt.y < 0;
+    const size = pt.isBest ? 14 : 12;
+    const half = size / 2;
+    const fillColor = pt.isBest ? '#f4b41a' : (isBad ? '#b8292f' : accentColor);
+
+    if (hoveredChartCropId === pt.id) {
+      ctx.strokeStyle = '#441f0b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px - half - 3, py - half - 3, size + 6, size + 6);
+    }
+
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(px - half, py - half, size, size);
     ctx.strokeStyle = '#5b2b10';
     ctx.lineWidth = 2;
-    ctx.strokeRect(px - 6, py - 6, 12, 12);
+    ctx.strokeRect(px - half, py - half, size, size);
 
-    const label = `${pt.name} (${pt.y}g/d)`;
-    const labelW = ctx.measureText(label).width;
-    const drawLeft = px + 10 + labelW > cssW - 8;
-    const clampedY = Math.min(padTop + plotH - 10, Math.max(padTop + 10, py));
-
-    ctx.fillStyle = '#441f0b';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isBad ? '#8f1f24' : '#441f0b';
     ctx.textAlign = drawLeft ? 'right' : 'left';
-    ctx.fillText(label, drawLeft ? px - 10 : px + 10, clampedY);
+    ctx.fillText(label, drawLeft ? px - 10 : px + 10, labelY);
+
+    chartHitTargets.push({ px, py, radius: 16, pt });
   });
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
+}
+
+function showChartTooltip(hit, container) {
+  const tooltip = document.getElementById('chart-tooltip');
+  if (!tooltip || !container) return;
+  const { pt, px, py } = hit;
+  const signDay = pt.y > 0 ? '+' : '';
+  const signTot = pt.totalProfit > 0 ? '+' : '';
+  const statusHtml = pt.canHarvest
+    ? `<span class="status-ok">A tiempo · Último día: ${pt.lastDayLabel}</span>`
+    : '<span class="status-late">Fuera de plazo (no alcanza a cosecharse)</span>';
+
+  tooltip.innerHTML = `
+    <strong class="chart-tooltip-title">${pt.isBest ? '★ ' : ''}${escapeHtml(pt.name)}</strong>
+    <div>Semilla: <strong>${pt.x.toLocaleString()}g</strong> · Crecimiento: ${pt.effectiveGrow}d${pt.regrow ? ` (+${pt.regrow}d)` : ''}</div>
+    <div>Ganancia diaria: <strong>${signDay}${pt.y}g/día</strong></div>
+    <div>Total (${pt.qty} sem.): <strong>${signTot}${pt.totalProfit.toLocaleString()}g</strong></div>
+    <div>${statusHtml}</div>
+  `;
+  tooltip.hidden = false;
+
+  const pad = 8;
+  const tipW = tooltip.offsetWidth || 210;
+  const tipH = tooltip.offsetHeight || 90;
+  const maxLeft = Math.max(pad, container.clientWidth - tipW - pad);
+  const maxTop = Math.max(pad, container.clientHeight - tipH - pad);
+  let left = px + 18;
+  if (left > maxLeft) left = Math.max(pad, px - tipW - 10);
+  let top = py - tipH / 2;
+  top = Math.min(maxTop, Math.max(pad, top));
+  tooltip.style.left = `${Math.round(left)}px`;
+  tooltip.style.top = `${Math.round(top)}px`;
+}
+
+function hideChartTooltip() {
+  const tooltip = document.getElementById('chart-tooltip');
+  if (tooltip) tooltip.hidden = true;
+  if (hoveredChartCropId !== null) {
+    hoveredChartCropId = null;
+    drawScatterChart();
+  }
+}
+
+const scatterCanvasEl = document.getElementById('crops-scatter-chart');
+if (scatterCanvasEl) {
+  const findHit = (e) => {
+    const rect = scatterCanvasEl.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    let closest = null;
+    let minDist = Infinity;
+    chartHitTargets.forEach((t) => {
+      const dist = Math.hypot(mx - t.px, my - t.py);
+      if (dist <= t.radius && dist < minDist) {
+        minDist = dist;
+        closest = t;
+      }
+    });
+    return closest;
+  };
+
+  scatterCanvasEl.addEventListener('mousemove', (e) => {
+    const hit = findHit(e);
+    if (hit) {
+      scatterCanvasEl.style.cursor = 'pointer';
+      if (hoveredChartCropId !== hit.pt.id) {
+        hoveredChartCropId = hit.pt.id;
+        drawScatterChart();
+      }
+      showChartTooltip(hit, scatterCanvasEl.parentElement);
+    } else {
+      scatterCanvasEl.style.cursor = 'default';
+      hideChartTooltip();
+    }
+  });
+
+  scatterCanvasEl.addEventListener('mouseleave', () => {
+    scatterCanvasEl.style.cursor = 'default';
+    hideChartTooltip();
+  });
+
+  scatterCanvasEl.addEventListener('click', (e) => {
+    const hit = findHit(e);
+    if (hit) {
+      hoveredChartCropId = hit.pt.id;
+      drawScatterChart();
+      showChartTooltip(hit, scatterCanvasEl.parentElement);
+    } else {
+      hideChartTooltip();
+    }
+  });
 }
 
 // Redibuja la gráfica si cambia el tamaño del contenedor (ej. al cargarse Peligro Estacional o cambiar ventana)
@@ -2189,7 +2375,7 @@ function clearGiftInputError() {
   errEl.hidden = true;
 }
 
-// NUEVO: solo permite añadir regalos que existen en el catálogo oficial de regalos amados.
+// Solo permite añadir regalos que existen en el catálogo oficial de regalos amados.
 function addChestTag() {
   const input = document.getElementById('item-tag-input');
   const val = input.value.trim().slice(0, MAX_SEARCH_LENGTH);

@@ -583,12 +583,75 @@ select:focus-visible,
   display: block;
 }
 
-.chart-caption {
-  font-size: 0.82rem;
+.chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 10;
+  background: var(--parchment);
+  border: 2px solid var(--wood-dark);
+  box-shadow:
+    inset 2px 2px 0 var(--slot-highlight),
+    0 5px 14px rgba(45, 20, 5, 0.35);
+  padding: 0.45rem 0.65rem;
+  font-size: 0.78rem;
+  line-height: 1.38;
+  color: var(--text-main);
+  max-width: 240px;
+}
+
+.chart-tooltip[hidden] {
+  display: none;
+}
+
+.chart-tooltip-title {
+  display: block;
+  font-family: var(--font-pixel);
+  font-size: 1.25rem;
+  line-height: 1.05;
+  margin-bottom: 0.2rem;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.9rem;
+  margin-top: 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
   color: var(--text-muted);
-  margin-top: 0.5rem;
-  text-align: center;
-  font-weight: 700;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.legend-swatch {
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--wood-dark);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.legend-swatch.is-best {
+  background: #f4b41a;
+}
+
+.legend-swatch.is-ok {
+  background: var(--accent);
+}
+
+.legend-swatch.is-bad {
+  background: var(--danger);
+}
+
+.legend-tip {
+  font-style: italic;
+  opacity: 0.85;
 }
 
 /* Badges y Botones */
