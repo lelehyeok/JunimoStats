@@ -2724,6 +2724,14 @@ function renderCommunityCenter() {
       return true;
     });
 
+    // Muestra primero los pendientes y desplaza al final los ítems ya marcados.
+    const itemSortRank = (item) => {
+      if (item.done) return 2;
+      if (isItemBundleDone(item)) return 1;
+      return 0;
+    };
+    filtered.sort((a, b) => itemSortRank(a) - itemSortRank(b));
+
     if (filtered.length === 0) {
       fullList.innerHTML = '<li><small>No hay ítems para este filtro.</small></li>';
       if (fullListActions) {
