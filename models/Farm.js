@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { SEASONS } from './Crop.js';
 
 export const PROCESS_TYPES = ['raw', 'keg', 'jar'];
+export const WEATHERS = ['sunny', 'rainy'];
 
 export const PROFESSION_SLUGS = [
   'rancher', 'tiller', 'coopmaster', 'shepherd', 'artisan', 'agriculturist',
@@ -26,6 +27,8 @@ const bundleProgressSchema = new mongoose.Schema(
   {
     bundleId: { type: Number, required: true },
     itemsDone: { type: [Boolean], default: [] },
+    // Guarda qué ítems ya venían entregados en el XML para mantenerlos bloqueados al recargar.
+    itemsLocked: { type: [Boolean], default: [] },
   },
   { _id: false }
 );
@@ -65,6 +68,7 @@ const farmSchema = new mongoose.Schema(
     season: { type: String, enum: SEASONS, default: 'spring' },
     day: { type: Number, default: 1, min: 1, max: 28 },
     year: { type: Number, default: 1, min: 1 },
+    weather: { type: String, enum: WEATHERS, default: 'sunny' },
     money: { type: Number, default: 0, min: 0 },
 
     professions: {
@@ -97,6 +101,8 @@ const farmSchema = new mongoose.Schema(
 
     // Solo cofres del jugador y nevera (items vanilla).
     availableItems: { type: [availableItemSchema], default: [] },
+    // Etiquetas activas del buscador inverso de regalos (permite conservar ediciones manuales).
+    chestItems: { type: [String], default: null },
     // true cuando el <bundleData> de la partida difiere del vanilla.
     modsDetected: { type: Boolean, default: false },
 

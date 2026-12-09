@@ -14,6 +14,7 @@ const SEASON_NAMES = {
 // =========================================
 // Lista donde se guardan los cultivos que llegan de la API.
 let cropsCatalog = [];
+let cropsLoadFailed = false;
 
 // Traduce un cultivo de la API a la forma que usa el resto del código (el -1 de rebrote pasa a 0).
 function adaptCrop(apiCrop) {
@@ -43,6 +44,7 @@ async function loadCrops() {
     .filter((c) => c.seedPrice !== null)
     .map(adaptCrop)
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  cropsLoadFailed = false;
 }
 
 // Devuelve los cultivos de una estación.
@@ -53,6 +55,7 @@ function getSeasonCrops(season) {
 // Lista de aldeanos que llega de la API (/api/villagers). Cada regalo trae su ID
 // y su nombre en español.
 let villagers = [];
+let villagersLoadFailed = false;
 
 // Los 5 regalos que casi todos aman; se excluyen de la red de gustos compartidos
 // porque conectarían a todos con todos.
@@ -76,6 +79,7 @@ async function loadVillagers() {
   if (!response.ok) throw new Error(`La API respondió ${response.status}`);
   const apiVillagers = await response.json();
   villagers = apiVillagers.map(adaptVillager);
+  villagersLoadFailed = false;
   if (state.availableItems !== null) syncChestGiftTagsFromSave();
 }
 
@@ -122,8 +126,8 @@ let bundlesCatalog = [];
 let ccItems = [];
 let bundlesLoadFailed = false;
 
-// La sala del Mercado Joja abandonado ("El extraviado") solo existe en la ruta Joja:
-// se deja fuera para que el progreso del Centro Cívico pueda llegar al 100%.
+// El lote secreto del MercaJoja abandonado ("El extraviado") se desbloquea después de
+// completar el Centro Cívico: se deja fuera para que el 100% corresponda a las 6 salas principales.
 const CC_EXCLUDED_ROOMS = ['Abandoned Joja Mart'];
 
 // Orden de los 6 booleanos de areasComplete en el XML de la partida.
@@ -153,7 +157,8 @@ function adaptBundles(apiBundles) {
         roomReward: bundle.roomReward?.es || bundle.room,
         reward: rewardName,
         minRequired: bundle.minRequired, // null = hay que entregar todos
-        done: false // empieza sin marcar; al cargar una partida se rellena con su progreso
+        done: false, // empieza sin marcar; al cargar una partida se rellena con su progreso
+        lockedFromSave: false // true cuando ya venía entregado en el XML de la partida
       };
 
       if (bundle.goldCost !== null) {
@@ -374,6 +379,7 @@ function applyCommunityCenterFromSave() {
   if (ccItems.length === 0) return;
   ccItems.forEach((item) => {
     item.done = false;
+    item.lockedFromSave = false;
   });
   if (!state.communityCenter) return;
 
@@ -392,6 +398,7 @@ function applyCommunityCenterFromSave() {
     // Lotes de la Bóveda: solo la primera casilla indica si ya se pagó.
     if (rows.length === 1 && rows[0].isGold) {
       rows[0].done = Boolean(flags[0]);
+      rows[0].lockedFromSave = rows[0].done;
       return;
     }
 
@@ -407,16 +414,18 @@ function applyCommunityCenterFromSave() {
       rows.forEach((row) => {
         const queue = queueByItemId.get(row.itemId);
         row.done = queue && queue.length > 0 ? queue.shift() : false;
+        row.lockedFromSave = row.done;
       });
     } else {
       rows.forEach((row, idx) => {
         row.done = Boolean(flags[idx]);
+        row.lockedFromSave = row.done;
       });
     }
   });
 }
 
-// NUEVO: importa profesiones, niveles de habilidad e ítems de cofres y nevera desde el XML.
+// Importa profesiones, niveles de habilidad e ítems de cofres y nevera desde el XML.
 // Profesiones de la partida: bloques de 6 por habilidad (0-5 agricultura, 6-11 pesca,
 // 12-17 recolección, 18-23 minería, 24-29 combate).
 const PROFESSION_BY_ID = {
@@ -485,7 +494,7 @@ function parsePlayerSkillsSave(xml) {
 
   const readLevel = (tag) => {
     const val = Number(getXmlDirectChild(playerNode, tag)?.textContent);
-    return Number.isFinite(val) ? val : 0;
+    return Number.isFinite(val) ? Math.min(10, Math.max(0, Math.floor(val))) : 0;
   };
   const skillLevels = {
     farming: readLevel('farmingLevel'),
@@ -516,8 +525,10 @@ function parseAvailableItemsSave(xml) {
       const itemId = getXmlDirectChild(item, 'itemId')?.textContent?.trim();
       // Los objetos de mods llevan prefijo con punto (ej. Author.Mod_Item); se ignoran.
       if (!itemId || itemId.includes('.')) return;
-      const stack = Number(getXmlDirectChild(item, 'stack')?.textContent) || 1;
-      const quality = Number(getXmlDirectChild(item, 'quality')?.textContent) || 0;
+      const rawStack = Number(getXmlDirectChild(item, 'stack')?.textContent);
+      const stack = Number.isFinite(rawStack) && rawStack >= 1 ? Math.floor(rawStack) : 1;
+      const rawQuality = Number(getXmlDirectChild(item, 'quality')?.textContent);
+      const quality = [0, 1, 2, 4].includes(rawQuality) ? rawQuality : 0;
       const key = `${itemId}:${quality}`;
       const existing = aggregated.get(key);
       if (existing) {
@@ -570,9 +581,11 @@ function syncChestGiftTagsFromSave() {
   state.chestItems = [...foundNames].sort((a, b) => a.localeCompare(b, 'es'));
 }
 
-// NUEVO: persistencia de granjas en MongoDB Atlas (/api/farms) con accessToken en localStorage.
+// Persistencia de granjas en MongoDB Atlas (/api/farms) con accessToken en localStorage.
 const FARM_STORAGE_KEY = 'junimostats_farms';
 let farmSyncTimer = null;
+// Versión de sesión para ignorar respuestas tardías al cambiar o quitar de partida.
+let farmSessionVersion = 0;
 
 // Mapa inverso slug -> { skill, tier } construido desde PROFESSION_BY_ID para restaurar state.skills.
 const PROFESSION_META_BY_SLUG = Object.fromEntries(
@@ -618,13 +631,21 @@ function buildFarmPayload() {
         }))
     : [];
 
-  // Agrupa ccItems por bundleId en su orden vanilla para guardar solo booleanos vanilla.
+  // Agrupa ccItems por bundleId en su orden vanilla para guardar estado y bloqueo desde el XML.
   const bundlesMap = new Map();
   ccItems.forEach((row) => {
-    if (!bundlesMap.has(row.bundleId)) bundlesMap.set(row.bundleId, []);
-    bundlesMap.get(row.bundleId).push(Boolean(row.done));
+    if (!bundlesMap.has(row.bundleId)) {
+      bundlesMap.set(row.bundleId, { itemsDone: [], itemsLocked: [] });
+    }
+    const entry = bundlesMap.get(row.bundleId);
+    entry.itemsDone.push(Boolean(row.done));
+    entry.itemsLocked.push(Boolean(row.lockedFromSave));
   });
-  const bundles = [...bundlesMap.entries()].map(([bundleId, itemsDone]) => ({ bundleId, itemsDone }));
+  const bundles = [...bundlesMap.entries()].map(([bundleId, entry]) => ({
+    bundleId,
+    itemsDone: entry.itemsDone,
+    itemsLocked: entry.itemsLocked
+  }));
 
   const areasMap = state.communityCenter?.areasComplete;
   const areasComplete = areasMap && Object.keys(areasMap).length === CC_AREA_ROOMS.length
@@ -644,12 +665,14 @@ function buildFarmPayload() {
     season: state.season,
     day: state.day,
     year: Math.max(1, Number(state.farmMeta.year) || 1),
+    weather: state.weather === 'rainy' ? 'rainy' : 'sunny',
     money: Math.max(0, Number(state.budget) || 0),
     professions,
     skillLevels: state.skillLevels || { farming: 0, mining: 0, foraging: 0, fishing: 0, combat: 0 },
     friendship,
     communityCenter: { areasComplete, bundles },
     availableItems: Array.isArray(state.availableItems) ? state.availableItems : [],
+    chestItems: [...state.chestItems],
     modsDetected: Boolean(state.communityCenter?.modsDetected),
     simulations: {
       processType: state.processType,
@@ -666,6 +689,7 @@ function buildFarmPayload() {
 // Guarda la granja en /api/farms. Si el gameId ya tenía token guardado en este navegador,
 // actualiza esa misma granja (PUT); si no, crea una nueva (POST) y guarda su accessToken.
 async function saveCurrentFarmToApi({ isImport = false } = {}) {
+  const sessionAtStart = farmSessionVersion;
   const payload = buildFarmPayload();
   const storage = readFarmStorage();
   let token = isImport
@@ -697,6 +721,7 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
 
     if (!response.ok) throw new Error(`La API respondió ${response.status}`);
     const saved = await response.json();
+    if (sessionAtStart !== farmSessionVersion) return;
 
     state.farmToken = saved.accessToken;
     storage.currentToken = saved.accessToken;
@@ -710,6 +735,11 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
     }
   } catch (error) {
     console.error('No se pudo guardar la granja en la nube:', error);
+    if (sessionAtStart === farmSessionVersion && isImport && saveFileName) {
+      const label = `Granja ${payload.farmName} · Solo local (sin nube)`;
+      saveFileName.textContent = label;
+      saveFileName.title = label;
+    }
   }
 }
 
@@ -724,6 +754,7 @@ function scheduleFarmSync() {
 
 // Restaura en la interfaz una granja recuperada desde GET /api/farms/:accessToken.
 function applySavedFarm(farm) {
+  clearSeasonalFeedback();
   state.farmToken = farm.accessToken;
   state.farmMeta = {
     gameId: farm.gameId || null,
@@ -755,6 +786,8 @@ function applySavedFarm(farm) {
     state.day = Math.min(28, Math.max(1, farm.day));
     if (dayInput) dayInput.value = state.day;
   }
+  state.weather = farm.weather === 'rainy' ? 'rainy' : 'sunny';
+  if (weatherSelect) weatherSelect.value = state.weather;
 
   // Reconstruye profesiones y niveles de habilidad.
   const skills = {
@@ -770,17 +803,17 @@ function applySavedFarm(farm) {
   });
   state.skills = skills;
   state.skillLevels = farm.skillLevels || null;
-  renderSkillDropdowns();
 
-  // Reconstruye amistad y aldeanos conocidos.
+  // Reconstruye amistad y aldeanos conocidos (limpia si la partida aún no tiene amistades).
   if (Array.isArray(farm.friendship) && farm.friendship.length > 0) {
     state.metVillagers = new Set(farm.friendship.map((f) => f.villagerKey));
     state.friendship = Object.fromEntries(
       farm.friendship.map((f) => [f.villagerKey, { points: f.points, status: f.status ?? null }])
     );
+  } else {
+    state.metVillagers = new Set();
+    state.friendship = {};
   }
-  populateVillagerSelect();
-  fillHeartsFromSave();
 
   // Reconstruye progreso del Centro Cívico (casillas vanilla + aviso de mods).
   const areasComplete = {};
@@ -799,19 +832,29 @@ function applySavedFarm(farm) {
     modsDetected: Boolean(farm.modsDetected)
   };
   if (Array.isArray(farm.communityCenter?.bundles) && ccItems.length > 0) {
-    const doneByBundle = new Map(farm.communityCenter.bundles.map((b) => [b.bundleId, b.itemsDone || []]));
+    const bundleById = new Map(farm.communityCenter.bundles.map((b) => [b.bundleId, b]));
     const indexByBundle = new Map();
     ccItems.forEach((row) => {
       const idx = indexByBundle.get(row.bundleId) || 0;
       indexByBundle.set(row.bundleId, idx + 1);
-      const flags = doneByBundle.get(row.bundleId);
-      row.done = Array.isArray(flags) ? Boolean(flags[idx]) : false;
+      const savedBundle = bundleById.get(row.bundleId);
+      const doneFlags = savedBundle?.itemsDone;
+      const lockedFlags = savedBundle?.itemsLocked;
+      row.done = Array.isArray(doneFlags) ? Boolean(doneFlags[idx]) : false;
+      // Si la granja se guardó antes de existir itemsLocked, bloquea lo que ya venía marcado.
+      row.lockedFromSave = Array.isArray(lockedFlags) && lockedFlags.length > 0
+        ? Boolean(lockedFlags[idx])
+        : row.done;
     });
   }
 
-  // Restaura ítems de cofres/nevera y llena el buscador inverso de regalos.
+  // Restaura ítems de cofres/nevera y las etiquetas del buscador inverso (respetando ediciones manuales).
   state.availableItems = Array.isArray(farm.availableItems) ? farm.availableItems : [];
-  syncChestGiftTagsFromSave();
+  if (Array.isArray(farm.chestItems)) {
+    state.chestItems = farm.chestItems.filter((item) => typeof item === 'string' && item.trim() !== '');
+  } else {
+    syncChestGiftTagsFromSave();
+  }
 
   // Restaura simulaciones de cultivos y tipo de procesado.
   if (farm.simulations) {
@@ -831,6 +874,8 @@ function applySavedFarm(farm) {
   }
 
   setHudLocked(true);
+  populateVillagerSelect();
+  fillHeartsFromSave();
 }
 
 // Al abrir la página, intenta recuperar la última granja guardada en este navegador.
@@ -852,7 +897,7 @@ async function loadSavedFarm() {
   }
 }
 
-// Elimina la granja actual de Atlas y limpia su token del navegador (disponible para futuro botón).
+// Elimina la granja actual de Atlas y limpia su token del navegador.
 async function deleteSavedFarm() {
   if (!state.farmToken) return false;
   const token = state.farmToken;
@@ -867,14 +912,78 @@ async function deleteSavedFarm() {
   });
   writeFarmStorage(storage);
   state.farmToken = null;
-  setHudLocked(false);
   return true;
+}
+
+// Desvincula/elimina la partida guardada y devuelve toda la app al modo libre editable.
+async function resetToFreeMode() {
+  clearTimeout(farmSyncTimer);
+  farmSessionVersion += 1;
+  clearSeasonalFeedback();
+  try {
+    await deleteSavedFarm();
+  } catch (error) {
+    console.error('No se pudo eliminar la granja en Atlas:', error);
+    // Aun si falla la red, limpia el estado local para no dejar bloqueado al usuario.
+    const storage = readFarmStorage();
+    storage.currentToken = null;
+    writeFarmStorage(storage);
+    state.farmToken = null;
+  }
+
+  state.season = 'spring';
+  state.day = 1;
+  state.weather = 'sunny';
+  state.budget = 15000;
+  state.processType = 'raw';
+  state.skills = {
+    farming: { lv5: null, lv10: null },
+    mining: { lv5: null, lv10: null },
+    foraging: { lv5: null, lv10: null },
+    fishing: { lv5: null, lv10: null },
+    combat: { lv5: null, lv10: null }
+  };
+  state.skillLevels = null;
+  state.availableItems = null;
+  state.chestItems = ['Café', 'Amatista', 'Queso de cabra'];
+  state.metVillagers = null;
+  state.friendship = null;
+  state.communityCenter = null;
+  state.farmMeta = { gameId: null, farmName: '', playerName: '', gameVersion: null, year: 1 };
+  ccItems.forEach((row) => {
+    row.done = false;
+    row.lockedFromSave = false;
+  });
+
+  if (farmDisplayName) {
+    farmDisplayName.textContent = 'JunimoStats';
+    farmDisplayName.title = '';
+  }
+  if (saveFileName) {
+    saveFileName.textContent = 'Sin partida cargada';
+    saveFileName.title = '';
+  }
+  clearSaveError();
+  if (budgetInput) budgetInput.value = state.budget;
+  if (dayInput) dayInput.value = state.day;
+  if (seasonSelect) seasonSelect.value = state.season;
+  if (weatherSelect) weatherSelect.value = state.weather;
+  if (processSelectSummary) processSelectSummary.value = state.processType;
+  if (processSelectEcon) processSelectEcon.value = state.processType;
+
+  setHudLocked(false);
+  if (calcCurrentHeartsInput) calcCurrentHeartsInput.value = '3';
+  if (calcTargetHeartsInput) calcTargetHeartsInput.value = '8';
+  populateVillagerSelect();
+  fillHeartsFromSave();
+  syncAllViews();
 }
 
 const SKILLS_TREE = [
   {
     key: 'farming',
     label: 'Agricultura',
+    icon: 'assets/img/Farming_Skill_Icon.png',
     branches: [
       {
         lv5: { id: 'rancher', name: 'Ganadero', desc: 'Nv. 5 · +20% productos animales' },
@@ -895,6 +1004,7 @@ const SKILLS_TREE = [
   {
     key: 'mining',
     label: 'Minería',
+    icon: 'assets/img/Mining_Skill_Icon.png',
     branches: [
       {
         lv5: { id: 'miner', name: 'Minero', desc: 'Nv. 5 · +1 mena por veta' },
@@ -915,6 +1025,7 @@ const SKILLS_TREE = [
   {
     key: 'foraging',
     label: 'Recolección',
+    icon: 'assets/img/Foraging_Skill_Icon.png',
     branches: [
       {
         lv5: { id: 'forester', name: 'Silvicultor', desc: 'Nv. 5 · +25% madera de árboles' },
@@ -935,6 +1046,7 @@ const SKILLS_TREE = [
   {
     key: 'fishing',
     label: 'Pesca',
+    icon: 'assets/img/Fishing_Skill_Icon.png',
     branches: [
       {
         lv5: { id: 'fisher', name: 'Pescador', desc: 'Nv. 5 · +25% valor de peces' },
@@ -955,6 +1067,7 @@ const SKILLS_TREE = [
   {
     key: 'combat',
     label: 'Combate',
+    icon: 'assets/img/Combat_Skill_Icon.png',
     branches: [
       {
         lv5: { id: 'fighter', name: 'Luchador', desc: 'Nv. 5 · +10% daño y +15 salud' },
@@ -990,9 +1103,9 @@ const state = {
     combat: { lv5: null, lv10: null }
   },
 
-  // NUEVO: niveles de habilidad (0-10) leídos de la partida (null = no hay partida cargada).
+  // Niveles de habilidad (0-10) leídos de la partida (null = no hay partida cargada).
   skillLevels: null,
-  // NUEVO: objetos vanilla en cofres y nevera agrupados por { itemId, quality, quantity } (null = sin partida).
+  // Objetos vanilla en cofres y nevera agrupados por { itemId, quality, quantity } (null = sin partida).
   availableItems: null,
 
   // Los cultivos de ejemplo usan los IDs reales de semilla de la API. Invierno
@@ -1023,7 +1136,7 @@ const state = {
   friendship: null,
   // Progreso del Centro Cívico leído de la partida cargada (null = no hay partida).
   communityCenter: null,
-  // NUEVO: token y metadatos de la granja sincronizada con /api/farms.
+  // Token y metadatos de la granja sincronizada con /api/farms.
   farmToken: null,
   saveLoaded: false,
   farmMeta: { gameId: null, farmName: '', playerName: '', gameVersion: null, year: 1 }
@@ -1039,6 +1152,7 @@ const budgetInput = document.getElementById('gold-budget');
 const processSelectSummary = document.getElementById('process-type');
 const processSelectEcon = document.getElementById('econ-process-type');
 const panelHud = document.querySelector('.panel-hud');
+const clearSaveBtn = document.getElementById('clear-save-btn');
 
 function setHudLocked(locked) {
   const isLocked = Boolean(locked);
@@ -1051,8 +1165,20 @@ function setHudLocked(locked) {
     el.title = lockHint;
   });
 
+  // Bloquea los corazones actuales de la calculadora cuando provienen de una partida cargada.
+  const calcCurrentHeartsEl = document.getElementById('calc-current-hearts');
+  if (calcCurrentHeartsEl) {
+    calcCurrentHeartsEl.disabled = isLocked;
+    calcCurrentHeartsEl.title = isLocked
+      ? 'Bloqueado: corazones actuales cargados desde tu partida'
+      : '';
+  }
+
   if (panelHud) {
     panelHud.classList.toggle('is-save-locked', isLocked);
+  }
+  if (clearSaveBtn) {
+    clearSaveBtn.hidden = !isLocked;
   }
 
   if (isLocked) {
@@ -1061,9 +1187,17 @@ function setHudLocked(locked) {
   renderSkillDropdowns();
 }
 
+if (clearSaveBtn) {
+  clearSaveBtn.addEventListener('click', async () => {
+    if (!window.confirm('¿Quitar esta partida guardada y volver al modo libre?')) return;
+    await resetToFreeMode();
+  });
+}
+
 const MAX_SEARCH_LENGTH = 50;
 const CC_LIST_INITIAL_COUNT = 6;
 let ccShowAll = false;
+let selectedCcDepId = null;
 
 function escapeHtml(text) {
   return String(text)
@@ -1275,6 +1409,10 @@ saveFileInput.addEventListener('change', (e) => {
       const { xml, root, playerNode, farmNode, seasonNode, dayNode } = parsed;
       const moneyNode = getXmlDirectChild(playerNode, 'money');
 
+      clearTimeout(farmSyncTimer);
+      farmSessionVersion += 1;
+      state.farmToken = null;
+      clearSeasonalFeedback();
       clearSaveError();
       saveFileName.textContent = `Archivo: ${file.name}`;
       saveFileName.title = file.name;
@@ -1301,37 +1439,37 @@ saveFileInput.addEventListener('change', (e) => {
         isRainingNode?.textContent === 'true' || isLightningNode?.textContent === 'true';
       state.weather = rainyFromSave ? 'rainy' : 'sunny';
       if (weatherSelect) weatherSelect.value = state.weather;
-      // Lee de la partida los aldeanos que ya conoces y rehace el selector de corazones.
+      // Lee de la partida los aldeanos conocidos, puntos y relación (tolerando entradas incompletas de mods).
       const friendshipNode = xml.querySelector('player > friendshipData');
-      state.metVillagers = friendshipNode
-        ? new Set([...xml.querySelectorAll('player > friendshipData > item > key > string')].map((n) => n.textContent))
-        : null;
-      // Guarda los puntos y la relación de cada aldeano, y rellena los corazones
-      // actuales de la calculadora con los de la partida.
-      state.friendship = friendshipNode
-        ? Object.fromEntries([...xml.querySelectorAll('player > friendshipData > item')].map((item) => [
-            item.querySelector('key > string').textContent,
+      const friendshipEntries = [];
+      if (friendshipNode) {
+        xml.querySelectorAll('player > friendshipData > item').forEach((item) => {
+          const key = item.querySelector('key > string')?.textContent?.trim();
+          if (!key) return;
+          const rawPoints = Number(item.querySelector('value > Friendship > Points')?.textContent);
+          friendshipEntries.push([
+            key,
             {
-              points: Number(item.querySelector('value > Friendship > Points').textContent),
-              status: item.querySelector('value > Friendship > Status')?.textContent ?? null
+              points: Number.isFinite(rawPoints) ? Math.max(0, rawPoints) : 0,
+              status: item.querySelector('value > Friendship > Status')?.textContent?.trim() || null
             }
-          ]))
-        : null;
-      populateVillagerSelect();
-      fillHeartsFromSave();
+          ]);
+        });
+      }
+      state.metVillagers = friendshipNode ? new Set(friendshipEntries.map(([key]) => key)) : null;
+      state.friendship = friendshipNode ? Object.fromEntries(friendshipEntries) : null;
       // Lee el progreso del Centro Cívico de la partida y marca las casillas vanilla.
       state.communityCenter = parseCommunityCenterSave(xml);
       applyCommunityCenterFromSave();
-      // NUEVO: importa profesiones, niveles de habilidad e ítems de cofres y nevera.
+      // Importa profesiones, niveles de habilidad e ítems de cofres y nevera.
       const savedSkills = parsePlayerSkillsSave(xml);
       if (savedSkills) {
         state.skills = savedSkills.skills;
         state.skillLevels = savedSkills.skillLevels;
-        renderSkillDropdowns();
       }
       state.availableItems = parseAvailableItemsSave(xml);
       syncChestGiftTagsFromSave();
-      // NUEVO: guarda metadatos del XML y persiste/actualiza la granja en /api/farms.
+      // Guarda metadatos del XML y persiste/actualiza la granja en /api/farms.
       state.farmMeta = {
         gameId: getXmlDirectChild(root, 'uniqueIDForThisGame')?.textContent?.trim() || null,
         farmName: farmNode?.textContent?.trim() || file.name,
@@ -1340,6 +1478,8 @@ saveFileInput.addEventListener('change', (e) => {
         year: Number(getXmlDirectChild(root, 'year')?.textContent) || 1
       };
       setHudLocked(true);
+      populateVillagerSelect();
+      fillHeartsFromSave();
       syncAllViews();
       saveCurrentFarmToApi({ isImport: true });
       e.target.value = '';
@@ -1358,7 +1498,7 @@ function hasFarmingProf(profId) {
   return state.skills.farming.lv5 === profId || state.skills.farming.lv10 === profId;
 }
 
-// NUEVO: reglas de venta y procesado verificadas contra Stardew Valley 1.6.
+// Reglas de venta y procesado verificadas contra Stardew Valley 1.6.
 // Excepciones de Barril por harvestItemId: Trigo -> Cerveza (200o), Lúpulo -> Cerveza pálida (300o),
 // Grano de café -> Café (150o por cada 5 granos = 30o/grano; el Café no recibe bono de Artesano).
 const KEG_EXCEPTIONS = {
@@ -1449,8 +1589,19 @@ function renderEconomyTable() {
   const activeList = state.activeCropsBySeason[state.season] || [];
   const daysLeft = 28 - state.day;
 
-  document.getElementById('days-left-badge').textContent = `Quedan ${daysLeft} días en ${SEASON_NAMES[state.season]}`;
+  const daysLabel = daysLeft === 1 ? 'Queda 1 día' : `Quedan ${daysLeft} días`;
+  document.getElementById('days-left-badge').textContent = `${daysLabel} en ${SEASON_NAMES[state.season]}`;
   document.getElementById('econ-season-pill').textContent = `Solo cultivos de ${SEASON_NAMES[state.season]}`;
+
+  if (cropsLoadFailed && cropsCatalog.length === 0) {
+    tbody.innerHTML =
+      '<tr><td colspan="9">No se pudo cargar el catálogo de cultivos. Revisa que el servidor esté funcionando.</td></tr>';
+    const kpiCrop = document.getElementById('kpi-best-crop');
+    const kpiCropSub = document.getElementById('kpi-best-crop-sub');
+    if (kpiCrop) kpiCrop.textContent = '—';
+    if (kpiCropSub) kpiCropSub.textContent = 'Sin datos de cultivos';
+    return;
+  }
 
   if (activeList.length === 0) {
     // Mensaje especial en invierno, porque casi no hay semillas que comprar con oro.
@@ -1458,6 +1609,14 @@ function renderEconomyTable() {
       ? 'En invierno casi no hay semillas que comprar con oro (solo el higo chumbo); las demás se consiguen por trueque.'
       : 'No hay cultivos agregados para esta estación.';
     tbody.innerHTML = `<tr><td colspan="9">${emptyMessage}</td></tr>`;
+    const kpiCrop = document.getElementById('kpi-best-crop');
+    const kpiCropSub = document.getElementById('kpi-best-crop-sub');
+    if (kpiCrop) kpiCrop.textContent = '—';
+    if (kpiCropSub) {
+      kpiCropSub.textContent = state.season === 'winter'
+        ? 'Sin cultivos de invierno en simulación'
+        : 'Sin cultivos en simulación';
+    }
     return;
   }
 
@@ -1467,7 +1626,8 @@ function renderEconomyTable() {
     if (!crop) return '';
     const m = calcCropMetrics(crop, entry.qty);
 
-    if (!bestCrop || m.profitPerDay > bestCrop.profitPerDay) {
+    // Solo recomienda cultivos que sí alcancen a cosecharse en lo que resta de estación.
+    if (m.canHarvest && (!bestCrop || m.profitPerDay > bestCrop.profitPerDay)) {
       bestCrop = { name: crop.name, seedCost: crop.seedCost, profitPerDay: m.profitPerDay };
     }
 
@@ -1488,9 +1648,15 @@ function renderEconomyTable() {
     `;
   }).join('');
 
+  const kpiCrop = document.getElementById('kpi-best-crop');
+  const kpiCropSub = document.getElementById('kpi-best-crop-sub');
   if (bestCrop) {
-    document.getElementById('kpi-best-crop').textContent = bestCrop.name;
-    document.getElementById('kpi-best-crop-sub').textContent = `+${bestCrop.profitPerDay}g/día · Semilla: ${bestCrop.seedCost}g`;
+    const sign = bestCrop.profitPerDay >= 0 ? '+' : '';
+    if (kpiCrop) kpiCrop.textContent = bestCrop.name;
+    if (kpiCropSub) kpiCropSub.textContent = `${sign}${bestCrop.profitPerDay}g/día · Semilla: ${bestCrop.seedCost}g`;
+  } else {
+    if (kpiCrop) kpiCrop.textContent = '—';
+    if (kpiCropSub) kpiCropSub.textContent = 'Ningún cultivo alcanza a cosecharse';
   }
 
   tbody.querySelectorAll('[data-remove-crop]').forEach((btn) => {
@@ -1504,10 +1670,19 @@ function renderEconomyTable() {
   });
 }
 
+const cropQtyInput = document.getElementById('crop-qty');
+blockNonIntegerKeys(cropQtyInput);
+if (cropQtyInput) {
+  cropQtyInput.addEventListener('blur', () => {
+    clampIntegerInput(cropQtyInput, 1, 999, 1);
+  });
+}
+
 document.getElementById('add-crop-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const cropId = document.getElementById('crop-select').value;
-  const qty = Math.max(1, Number(document.getElementById('crop-qty').value) || 1);
+  if (!cropId) return;
+  const qty = cropQtyInput ? clampIntegerInput(cropQtyInput, 1, 999, 1) : 1;
   const list = state.activeCropsBySeason[state.season];
   const existing = list.find((c) => c.id === cropId);
 
@@ -1591,8 +1766,13 @@ function drawScatterChart() {
     return;
   }
 
+  // Escala el eje Y con soporte para ganancias negativas (ej. Café) sin salirse del gráfico.
   const maxX = Math.max(100, ...points.map((p) => p.x)) * 1.15;
+  const rawMinY = Math.min(0, ...points.map((p) => p.y));
+  const minY = rawMinY < 0 ? rawMinY * 1.15 : 0;
   const maxY = Math.max(10, ...points.map((p) => p.y)) * 1.2;
+  const rangeY = Math.max(1, maxY - minY);
+  const yToCanvas = (val) => padTop + plotH - ((val - minY) / rangeY) * plotH;
   const accentColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#d948a0';
 
   // Guías discretas y marcas en ejes
@@ -1601,7 +1781,8 @@ function drawScatterChart() {
   ctx.fillStyle = '#7e4926';
   for (let i = 1; i <= ticks; i++) {
     const ratio = i / ticks;
-    const gy = padTop + plotH - ratio * plotH;
+    const valY = minY + rangeY * ratio;
+    const gy = yToCanvas(valY);
     const gx = padLeft + ratio * plotW;
 
     ctx.strokeStyle = 'rgba(126, 73, 38, 0.16)';
@@ -1615,11 +1796,28 @@ function drawScatterChart() {
 
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(maxY * ratio)}g`, padLeft - 6, gy);
+    ctx.fillText(`${Math.round(valY)}g`, padLeft - 6, gy);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText(`${Math.round(maxX * ratio)}g`, gx, padTop + plotH + 8);
+  }
+
+  // Si hay cultivos con pérdida, dibuja una línea guía en 0g para distinguir ganancia vs pérdida.
+  if (minY < 0) {
+    const zeroY = yToCanvas(0);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(161, 43, 28, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(padLeft + 1, zeroY);
+    ctx.lineTo(padLeft + plotW, zeroY);
+    ctx.stroke();
+    ctx.restore();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('0g', padLeft - 6, zeroY);
   }
 
   ctx.textAlign = 'left';
@@ -1628,7 +1826,7 @@ function drawScatterChart() {
 
   points.forEach((pt) => {
     const px = padLeft + (pt.x / maxX) * plotW;
-    const py = padTop + plotH - (pt.y / maxY) * plotH;
+    const py = Math.min(padTop + plotH - 6, Math.max(padTop + 6, yToCanvas(pt.y)));
 
     ctx.fillStyle = accentColor;
     ctx.fillRect(px - 6, py - 6, 12, 12);
@@ -1680,8 +1878,21 @@ function renderRelations() {
     btn.addEventListener('click', () => {
       state.chestItems.splice(Number(btn.dataset.removeTag), 1);
       renderRelations();
+      scheduleFarmSync();
     });
   });
+
+  if (villagersLoadFailed && villagers.length === 0) {
+    const errHtml = '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
+    resultsBox.innerHTML = errHtml;
+    summaryBox.innerHTML = errHtml;
+    const calcSelect = document.getElementById('calc-villager');
+    if (calcSelect) calcSelect.innerHTML = '<option value="">Sin datos de aldeanos</option>';
+    document.getElementById('kpi-next-bday').textContent = '—';
+    document.getElementById('kpi-next-bday-sub').textContent = 'Sin datos de aldeanos';
+    renderSharedTastes();
+    return;
+  }
 
   const visible = getVisibleVillagers();
   const normalized = state.chestItems.map(normalizeText);
@@ -1702,14 +1913,19 @@ function renderRelations() {
   resultsBox.innerHTML = cardsHtml;
   summaryBox.innerHTML = cardsHtml;
 
-  // Actualizar KPI de próximo cumpleaños en la estación
-  const seasonBdays = visible
-    .filter((v) => v.birthday.season === state.season && v.birthday.day >= state.day)
-    .sort((a, b) => a.birthday.day - b.birthday.day);
-  const nextBday = seasonBdays[0] || visible[0];
+  // Busca el próximo cumpleaños en todo el ciclo anual (si ya no quedan en esta estación, pasa a la siguiente).
+  const seasonOrder = ['spring', 'summer', 'fall', 'winter'];
+  const todayOfYear = seasonOrder.indexOf(state.season) * 28 + (state.day - 1);
+  const daysUntilBirthday = (v) => {
+    const bdayOfYear = seasonOrder.indexOf(v.birthday.season) * 28 + (v.birthday.day - 1);
+    return (bdayOfYear - todayOfYear + 112) % 112;
+  };
+  const nextBday = [...visible].sort((a, b) => daysUntilBirthday(a) - daysUntilBirthday(b))[0];
   if (nextBday) {
-    document.getElementById('kpi-next-bday').textContent =
-      `${nextBday.name} (Día ${nextBday.birthday.day})`;
+    const when = nextBday.birthday.season === state.season
+      ? `Día ${nextBday.birthday.day}`
+      : `${SEASON_NAMES[nextBday.birthday.season]} ${nextBday.birthday.day}`;
+    document.getElementById('kpi-next-bday').textContent = `${nextBday.name} (${when})`;
     document.getElementById('kpi-next-bday-sub').textContent =
       `Ama: ${nextBday.loves.slice(0, 2).map((gift) => gift.name).join(', ')}`;
   } else {
@@ -1726,6 +1942,14 @@ function renderSharedTastes() {
   const select = document.getElementById('shared-villager-select');
   const sharedGrid = document.getElementById('shared-tastes-grid');
   if (!select) return;
+
+  if (villagersLoadFailed && villagers.length === 0) {
+    if (sharedGrid) {
+      sharedGrid.innerHTML = '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
+    }
+    select.innerHTML = '<option value="">Sin datos de aldeanos</option>';
+    return;
+  }
 
   const visible = getVisibleVillagers();
   const chosen = visible.find((v) => v.key === select.value);
@@ -1763,8 +1987,9 @@ function addChestTag() {
   const input = document.getElementById('item-tag-input');
   const val = input.value.trim().slice(0, MAX_SEARCH_LENGTH);
   if (!val) return;
-  if (!state.chestItems.some((i) => i.toLowerCase() === val.toLowerCase())) {
+  if (!state.chestItems.some((i) => normalizeText(i) === normalizeText(val))) {
     state.chestItems.push(val);
+    scheduleFarmSync();
   }
   input.value = '';
   renderRelations();
@@ -1799,17 +2024,40 @@ function getSavedFriendship(villager) {
   return villager && state.friendship ? state.friendship[villager.key] || null : null;
 }
 
-// Si hay partida cargada, llena los corazones actuales con los puntos reales del
-// aldeano elegido en la calculadora. Guarda los puntos exactos mientras no los edites.
+// Rellena los corazones actuales desde la partida (0 si aún no conoces al aldeano)
+// y ajusta la meta mínima para que nunca quede por debajo de los corazones actuales en una partida cargada.
 function fillHeartsFromSave() {
-  const villager = villagers.find((v) => v.key === document.getElementById('calc-villager').value);
-  const saved = getSavedFriendship(villager);
+  const villagerSelect = document.getElementById('calc-villager');
   const currentInput = document.getElementById('calc-current-hearts');
+  const targetInput = document.getElementById('calc-target-hearts');
+  if (!villagerSelect || !currentInput) return;
+
+  const villager = villagers.find((v) => v.key === villagerSelect.value);
+  const saved = getSavedFriendship(villager);
   if (saved) {
     currentInput.value = Math.floor(saved.points / 250);
     currentInput.dataset.points = saved.points;
   } else {
     delete currentInput.dataset.points;
+    if (state.saveLoaded) {
+      currentInput.value = 0;
+    }
+  }
+
+  if (targetInput) {
+    const cap = villager ? getHeartCap(villager, saved && saved.status) : 10;
+    const inputMax = getHeartInputMax(villager, cap);
+    const currentHearts = Math.min(inputMax, Math.max(0, Number(currentInput.value) || 0));
+    const targetMin = state.saveLoaded ? Math.min(inputMax, Math.max(1, currentHearts)) : 1;
+    targetInput.min = targetMin;
+    targetInput.max = inputMax;
+
+    const currentTarget = Number(targetInput.value);
+    if (!Number.isFinite(currentTarget) || currentTarget < targetMin) {
+      targetInput.value = Math.min(inputMax, Math.max(targetMin, cap));
+    } else if (currentTarget > inputMax) {
+      targetInput.value = inputMax;
+    }
   }
 }
 
@@ -1820,6 +2068,12 @@ function getHeartInputMax(villager, cap) {
 // Ahora usa al aldeano elegido: respeta su máximo de corazones, usa los
 // puntos exactos de la partida y sugiere regalos que ama.
 function updateHeartCalculator() {
+  const out = document.getElementById('heart-calc-text');
+  if (villagersLoadFailed && villagers.length === 0) {
+    if (out) out.textContent = 'No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.';
+    return;
+  }
+
   const villager = villagers.find((v) => v.key === document.getElementById('calc-villager').value);
   const saved = getSavedFriendship(villager);
   const cap = villager ? getHeartCap(villager, saved && saved.status) : 10;
@@ -1830,24 +2084,35 @@ function updateHeartCalculator() {
   currentInput.max = inputMax;
   targetInput.max = inputMax;
 
-  if (currentInput.value !== '') {
+  if (!state.saveLoaded && currentInput.value !== '') {
     clampIntegerInput(currentInput, 0, inputMax, 0, { allowEmpty: true });
   }
+  const currentHearts = Math.min(inputMax, Math.max(0, Number(currentInput.value) || 0));
+  const targetMin = state.saveLoaded ? Math.min(inputMax, Math.max(1, currentHearts)) : 1;
+  targetInput.min = targetMin;
+
   if (targetInput.value !== '') {
-    clampIntegerInput(targetInput, 1, inputMax, Math.min(8, inputMax), { allowEmpty: true });
+    // Permite escribir dígitos intermedios (ej. "1" antes de "14") y ajusta el límite inferior al salir del campo.
+    clampIntegerInput(targetInput, 0, inputMax, targetMin, { allowEmpty: true });
   }
 
   const ptsPerGift = Number(document.getElementById('calc-gift-tier').value) || 80;
-  const wantedTarget = Math.min(inputMax, Math.max(1, Number(targetInput.value) || Math.min(8, inputMax)));
+  const rawTarget = Number(targetInput.value);
+  const fallbackTarget = Math.min(inputMax, Math.max(targetMin, Math.min(8, inputMax)));
+  const wantedTarget = Number.isFinite(rawTarget) && rawTarget > 0
+    ? Math.min(inputMax, Math.max(targetMin, rawTarget))
+    : fallbackTarget;
   const target = Math.min(wantedTarget, cap);
   const currentPts = currentInput.dataset.points
     ? Number(currentInput.dataset.points)
-    : Math.min(inputMax, Math.max(0, Number(currentInput.value) || 0)) * 250;
-  const out = document.getElementById('heart-calc-text');
+    : currentHearts * 250;
   const lines = [];
 
-  if (saved) {
+  const usingSavedPts = Boolean(currentInput.dataset.points);
+  if (saved && usingSavedPts) {
     lines.push(`Según tu partida tienes ${saved.points} puntos (${Math.floor(saved.points / 250)} corazones).`);
+  } else if (saved) {
+    lines.push(`En tu partida tienes ${saved.points} puntos (${Math.floor(saved.points / 250)} corazones); simulando desde ${Math.floor(currentPts / 250)}.`);
   }
 
   const neededPts = target * 250 - currentPts;
@@ -1860,9 +2125,12 @@ function updateHeartCalculator() {
   }
 
   if (villager && wantedTarget > cap) {
-    const hint = villager.canBeRomanced && cap === 8
-      ? ' Para pasar de 8 necesitas darle el ramo (con él llegas a 10) y casarte para llegar a 14.'
-      : '';
+    let hint = '';
+    if (villager.canBeRomanced && cap === 8) {
+      hint = ' Para pasar de 8 necesitas darle el ramo (con él llegas a 10) y casarte para llegar a 14.';
+    } else if (villager.canBeRomanced && cap === 10) {
+      hint = ' Para pasar de 10 necesitas casarte (llegas a 14).';
+    }
     lines.push(`Con ${villager.name} el máximo ahora es ${cap} corazones.${hint}`);
   }
 
@@ -1889,18 +2157,22 @@ document.getElementById('calc-villager').addEventListener('change', () => {
   updateHeartCalculator();
 });
 calcCurrentHeartsInput.addEventListener('input', () => {
+  if (state.saveLoaded) return;
   delete calcCurrentHeartsInput.dataset.points;
   updateHeartCalculator();
 });
 calcCurrentHeartsInput.addEventListener('blur', () => {
+  if (state.saveLoaded) return;
   const maxVal = Number(calcCurrentHeartsInput.max) || 14;
   clampIntegerInput(calcCurrentHeartsInput, 0, maxVal, 0);
   updateHeartCalculator();
 });
 calcTargetHeartsInput.addEventListener('input', updateHeartCalculator);
 calcTargetHeartsInput.addEventListener('blur', () => {
+  const minVal = Number(calcTargetHeartsInput.min) || 1;
   const maxVal = Number(calcTargetHeartsInput.max) || 14;
-  clampIntegerInput(calcTargetHeartsInput, 1, maxVal, Math.min(8, maxVal));
+  const fallback = Math.min(maxVal, Math.max(minVal, Math.min(8, maxVal)));
+  clampIntegerInput(calcTargetHeartsInput, minVal, maxVal, fallback);
   updateHeartCalculator();
 });
 document.getElementById('calc-gift-tier').addEventListener('change', updateHeartCalculator);
@@ -1910,6 +2182,18 @@ document.getElementById('calc-gift-tier').addEventListener('change', updateHeart
 // =========================================
 let seasonalFeedbackTimer = null;
 let seasonalRerenderTimer = null;
+
+function clearSeasonalFeedback() {
+  clearTimeout(seasonalFeedbackTimer);
+  seasonalFeedbackTimer = null;
+  clearTimeout(seasonalRerenderTimer);
+  seasonalRerenderTimer = null;
+  const box = document.getElementById('seasonal-cc-feedback');
+  if (box) {
+    box.hidden = true;
+    box.innerHTML = '';
+  }
+}
 
 function showSeasonalFeedback(message, { undoItem = null, isUndo = false } = {}) {
   const box = document.getElementById('seasonal-cc-feedback');
@@ -2073,10 +2357,19 @@ function renderCommunityCenter() {
       }
     } else {
       const visibleItems = ccShowAll ? filtered : filtered.slice(0, CC_LIST_INITIAL_COUNT);
-      fullList.innerHTML = visibleItems.map((item) => `
-    <li class="${item.done ? 'completed' : ''}">
-      <label>
-        <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''}>
+      // Bloquea las casillas de ítems que ya venían entregados en la partida cargada;
+      // los ítems pendientes que marques a mano siguen pudiendo desmarcarse.
+      fullList.innerHTML = visibleItems.map((item) => {
+        const isLocked = state.saveLoaded && item.lockedFromSave;
+        const classes = [
+          item.done ? 'completed' : '',
+          isLocked ? 'is-locked-save' : '',
+          item.id === selectedCcDepId ? 'is-selected' : ''
+        ].filter(Boolean).join(' ');
+        return `
+    <li class="${classes}" data-cc-row="${item.id}">
+      <label ${isLocked ? 'title="Ya entregado en tu partida"' : ''}>
+        <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
         <span class="item-info">
           <strong>${item.name} (${ccSeasonLabel(item)})</strong>
           <small>${item.bundle} · ${item.note}</small>
@@ -2084,7 +2377,8 @@ function renderCommunityCenter() {
       </label>
       <button type="button" class="btn-mini" data-cc-dep="${item.id}">Ver ruta</button>
     </li>
-  `).join('');
+  `;
+      }).join('');
 
       if (fullListActions) {
         if (filtered.length > CC_LIST_INITIAL_COUNT) {
@@ -2107,6 +2401,10 @@ function renderCommunityCenter() {
     cb.addEventListener('change', () => {
       const target = ccItems.find((i) => i.id === cb.dataset.ccToggle);
       if (!target) return;
+      if (state.saveLoaded && target.lockedFromSave) {
+        cb.checked = true;
+        return;
+      }
 
       const isFromSeasonal = Boolean(cb.closest('#seasonal-cc-list'));
       const wasBundleComplete = getBundleStats().get(target.bundleId)?.complete;
@@ -2150,12 +2448,20 @@ function renderCommunityCenter() {
       const target = ccItems.find((i) => i.id === btn.dataset.ccDep);
       const viewer = document.getElementById('dependency-viewer');
       if (!target || !viewer) return;
+      // NUEVO: resalta el ítem seleccionado y desplaza hacia la ruta en móvil/tablet.
+      selectedCcDepId = target.id;
+      document.querySelectorAll('#full-cc-list li[data-cc-row]').forEach((li) => {
+        li.classList.toggle('is-selected', li.dataset.ccRow === selectedCcDepId);
+      });
       viewer.innerHTML = `
         <h3 class="dep-title">${target.name} (${target.reward})</h3>
         ${target.deps.length === 0
           ? '<p class="dep-empty">Todavía no hay una ruta escrita para este ítem.</p>'
           : `<ol class="dep-steps">${target.deps.map((step) => `<li>${step}</li>`).join('')}</ol>`}
       `;
+      if (window.innerWidth <= 900 && typeof viewer.scrollIntoView === 'function') {
+        viewer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     });
   });
 }
@@ -2215,11 +2521,20 @@ dayInput.addEventListener('blur', () => {
 weatherSelect.addEventListener('change', (e) => {
   if (state.saveLoaded) return;
   state.weather = e.target.value;
+  scheduleFarmSync();
 });
 
-budgetInput.addEventListener('input', (e) => {
+blockNonIntegerKeys(budgetInput);
+budgetInput.addEventListener('input', () => {
   if (state.saveLoaded) return;
-  state.budget = Math.max(0, Number(e.target.value) || 0);
+  const val = clampIntegerInput(budgetInput, 0, 999999999, state.budget, { allowEmpty: true });
+  if (val === null) return;
+  state.budget = val;
+  scheduleFarmSync();
+});
+budgetInput.addEventListener('blur', () => {
+  if (state.saveLoaded) return;
+  state.budget = clampIntegerInput(budgetInput, 0, 999999999, state.budget, { allowEmpty: false });
   scheduleFarmSync();
 });
 
@@ -2311,7 +2626,10 @@ function renderSkillDropdowns() {
           ${isLocked ? 'disabled title="Bloqueado: profesiones cargadas desde tu partida"' : ''}
         >
           <span class="skill-trigger-head">
-            <span>${skill.label}${levelTag}</span>
+            <span class="skill-label-wrap">
+              <img class="skill-icon" src="${skill.icon}" alt="">
+              <span>${skill.label}${levelTag}</span>
+            </span>
             ${isLocked ? '' : '<span class="skill-caret">v</span>'}
           </span>
           <span class="skill-summary">${getSkillSummaryText(skill)}</span>
@@ -2518,14 +2836,16 @@ if (openSaveHelpBtn && closeSaveHelpBtn && saveHelpModal) {
 
 // Inicializar
 renderSkillDropdowns();
-// NUEVO: espera las tres peticiones por separado (allSettled) para que un fallo en un catálogo
+// Espera las tres peticiones por separado (allSettled) para que un fallo en un catálogo
 // muestre su aviso solo en su pestaña sin romper las demás.
 Promise.allSettled([loadCrops(), loadVillagers(), loadBundles()]).then(
   async ([cropsRes, villagersRes]) => {
     if (cropsRes.status === 'rejected') {
+      cropsLoadFailed = true;
       console.error('No se pudieron cargar los cultivos:', cropsRes.reason);
     }
     if (villagersRes.status === 'rejected') {
+      villagersLoadFailed = true;
       console.error('No se pudieron cargar los aldeanos:', villagersRes.reason);
     } else {
       populateVillagerSelect();
@@ -2534,20 +2854,5 @@ Promise.allSettled([loadCrops(), loadVillagers(), loadBundles()]).then(
 
     await loadSavedFarm();
     syncAllViews();
-
-    if (cropsRes.status === 'rejected') {
-      const tbody = document.getElementById('active-crops-tbody');
-      if (tbody) {
-        tbody.innerHTML =
-          '<tr><td colspan="9">No se pudo cargar el catálogo de cultivos. Revisa que el servidor esté funcionando.</td></tr>';
-      }
-    }
-    if (villagersRes.status === 'rejected') {
-      const results = document.getElementById('villager-results');
-      if (results) {
-        results.innerHTML =
-          '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
-      }
-    }
   }
 );
