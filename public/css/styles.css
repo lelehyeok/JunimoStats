@@ -460,6 +460,7 @@ select:focus-visible,
   box-shadow: inset 2px 2px 0 var(--slot-highlight), inset -2px -2px 0 var(--slot-shadow);
   padding: 1rem;
   min-width: 0;
+  scroll-margin-top: 1rem;
 }
 
 .panel-header {

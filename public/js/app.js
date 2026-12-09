@@ -2826,7 +2826,7 @@ function renderCommunityCenter() {
       const target = allCcRows.find((i) => i.id === btn.dataset.ccDep);
       const viewer = document.getElementById('dependency-viewer');
       if (!target || !viewer) return;
-      // Resalta el ítem seleccionado y desplaza hacia la ruta en móvil/tablet.
+      // Resalta el ítem seleccionado y desplaza la vista hasta el Árbol de Dependencias.
       selectedCcDepId = target.id;
       document.querySelectorAll('li[data-cc-row]').forEach((li) => {
         li.classList.toggle('is-selected', li.dataset.ccRow === selectedCcDepId);
@@ -2837,8 +2837,9 @@ function renderCommunityCenter() {
           ? '<p class="dep-empty">Todavía no hay una ruta escrita para este ítem.</p>'
           : `<ol class="dep-steps">${target.deps.map((step) => `<li>${step}</li>`).join('')}</ol>`}
       `;
-      if (window.innerWidth <= 900 && typeof viewer.scrollIntoView === 'function') {
-        viewer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const depPanel = viewer.closest('.inv-panel') || viewer;
+      if (typeof depPanel.scrollIntoView === 'function') {
+        depPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     });
   });
