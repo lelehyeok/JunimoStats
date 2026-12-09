@@ -36,13 +36,6 @@
           <span class="tab-label">Centro Cívico</span>
         </button>
       </nav>
-
-      <div class="window-controls">
-        <div class="search-slot">
-          <input type="search" id="global-search" maxlength="50" placeholder="Buscar cultivo o aldeano...">
-        </div>
-        <button type="button" class="close-btn" id="reset-view-btn" title="Volver al resumen" aria-label="Volver al resumen">X</button>
-      </div>
     </header>
 
     <!-- TABLERO PRINCIPAL DE MADERA -->
@@ -110,7 +103,7 @@
               <label for="season-select">Fecha:</label>
               <div class="date-controls">
                 <span>Día</span>
-                <input type="number" id="day-input" min="1" max="28" step="1" inputmode="numeric" value="14">
+                <input type="number" id="day-input" min="1" max="28" step="1" inputmode="numeric" value="1">
                 <span>de</span>
                 <select id="season-select">
                   <option value="spring" selected>Primavera</option>
@@ -124,8 +117,8 @@
             <div class="stat-line">
               <label for="weather-select">Clima:</label>
               <select id="weather-select">
-                <option value="sunny">Soleado</option>
-                <option value="rainy" selected>Lluvia</option>
+                <option value="sunny" selected>Soleado</option>
+                <option value="rainy">Lluvia</option>
               </select>
             </div>
 
@@ -260,7 +253,7 @@
           <div class="inv-panel">
             <header class="panel-header">
               <h2>Comparativa de Rentabilidad y Punto de No Retorno</h2>
-              <span class="sub-note" id="days-left-badge">Quedan 14 días en la estación</span>
+              <span class="sub-note" id="days-left-badge">Quedan 27 días en la estación</span>
             </header>
 
             <div class="table-wrap">

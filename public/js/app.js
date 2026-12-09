@@ -829,6 +829,8 @@ function applySavedFarm(farm) {
       });
     }
   }
+
+  setHudLocked(true);
 }
 
 // Al abrir la página, intenta recuperar la última granja guardada en este navegador.
@@ -865,6 +867,7 @@ async function deleteSavedFarm() {
   });
   writeFarmStorage(storage);
   state.farmToken = null;
+  setHudLocked(false);
   return true;
 }
 
@@ -975,12 +978,12 @@ const SKILLS_TREE = [
 // =========================================
 const state = {
   season: 'spring',
-  day: 14,
-  weather: 'rainy',
+  day: 1,
+  weather: 'sunny',
   budget: 15000,
   processType: 'raw',
   skills: {
-    farming: { lv5: 'tiller', lv10: null },
+    farming: { lv5: null, lv10: null },
     mining: { lv5: null, lv10: null },
     foraging: { lv5: null, lv10: null },
     fishing: { lv5: null, lv10: null },
@@ -1022,6 +1025,7 @@ const state = {
   communityCenter: null,
   // NUEVO: token y metadatos de la granja sincronizada con /api/farms.
   farmToken: null,
+  saveLoaded: false,
   farmMeta: { gameId: null, farmName: '', playerName: '', gameVersion: null, year: 1 }
 };
 
@@ -1034,7 +1038,28 @@ const weatherSelect = document.getElementById('weather-select');
 const budgetInput = document.getElementById('gold-budget');
 const processSelectSummary = document.getElementById('process-type');
 const processSelectEcon = document.getElementById('econ-process-type');
-const globalSearchInput = document.getElementById('global-search');
+const panelHud = document.querySelector('.panel-hud');
+
+function setHudLocked(locked) {
+  const isLocked = Boolean(locked);
+  state.saveLoaded = isLocked;
+  const lockHint = isLocked ? 'Bloqueado: los datos provienen de la partida cargada' : '';
+
+  [budgetInput, dayInput, seasonSelect, weatherSelect].forEach((el) => {
+    if (!el) return;
+    el.disabled = isLocked;
+    el.title = lockHint;
+  });
+
+  if (panelHud) {
+    panelHud.classList.toggle('is-save-locked', isLocked);
+  }
+
+  if (isLocked) {
+    openSkillKey = null;
+  }
+  renderSkillDropdowns();
+}
 
 const MAX_SEARCH_LENGTH = 50;
 const CC_LIST_INITIAL_COUNT = 6;
@@ -1073,14 +1098,6 @@ function clampIntegerInput(input, min, max, fallback, { allowEmpty = false } = {
   return clamped;
 }
 
-if (globalSearchInput) {
-  globalSearchInput.addEventListener('input', () => {
-    if (globalSearchInput.value.length > MAX_SEARCH_LENGTH) {
-      globalSearchInput.value = globalSearchInput.value.slice(0, MAX_SEARCH_LENGTH);
-    }
-  });
-}
-
 // =========================================
 // 1. NAVEGACIÓN POR PESTAÑAS
 // =========================================
@@ -1100,7 +1117,6 @@ document.querySelectorAll('.stardew-tab').forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-document.getElementById('reset-view-btn').addEventListener('click', () => switchTab('resumen'));
 document.getElementById('goto-cc-btn').addEventListener('click', () => switchTab('centro-civico'));
 document.getElementById('goto-rel-btn').addEventListener('click', () => switchTab('relaciones'));
 
@@ -1279,6 +1295,12 @@ saveFileInput.addEventListener('change', (e) => {
         state.day = Math.min(28, Math.max(1, Number(dayNode.textContent)));
         dayInput.value = state.day;
       }
+      const isRainingNode = getXmlDirectChild(root, 'isRaining');
+      const isLightningNode = getXmlDirectChild(root, 'isLightning');
+      const rainyFromSave =
+        isRainingNode?.textContent === 'true' || isLightningNode?.textContent === 'true';
+      state.weather = rainyFromSave ? 'rainy' : 'sunny';
+      if (weatherSelect) weatherSelect.value = state.weather;
       // Lee de la partida los aldeanos que ya conoces y rehace el selector de corazones.
       const friendshipNode = xml.querySelector('player > friendshipData');
       state.metVillagers = friendshipNode
@@ -1317,6 +1339,7 @@ saveFileInput.addEventListener('change', (e) => {
         gameVersion: getXmlDirectChild(playerNode, 'gameVersion')?.textContent?.trim() || null,
         year: Number(getXmlDirectChild(root, 'year')?.textContent) || 1
       };
+      setHudLocked(true);
       syncAllViews();
       saveCurrentFarmToApi({ isImport: true });
       e.target.value = '';
@@ -2162,6 +2185,7 @@ function syncAllViews() {
 }
 
 seasonSelect.addEventListener('change', (e) => {
+  if (state.saveLoaded) return;
   state.season = e.target.value;
   syncAllViews();
   scheduleFarmSync();
@@ -2170,6 +2194,7 @@ seasonSelect.addEventListener('change', (e) => {
 blockNonIntegerKeys(dayInput);
 
 dayInput.addEventListener('input', () => {
+  if (state.saveLoaded) return;
   const val = clampIntegerInput(dayInput, 1, 28, state.day, { allowEmpty: true });
   if (val === null) return;
   state.day = val;
@@ -2180,6 +2205,7 @@ dayInput.addEventListener('input', () => {
 });
 
 dayInput.addEventListener('blur', () => {
+  if (state.saveLoaded) return;
   state.day = clampIntegerInput(dayInput, 1, 28, state.day, { allowEmpty: false });
   renderEconomyTable();
   drawScatterChart();
@@ -2187,10 +2213,12 @@ dayInput.addEventListener('blur', () => {
 });
 
 weatherSelect.addEventListener('change', (e) => {
+  if (state.saveLoaded) return;
   state.weather = e.target.value;
 });
 
 budgetInput.addEventListener('input', (e) => {
+  if (state.saveLoaded) return;
   state.budget = Math.max(0, Number(e.target.value) || 0);
   scheduleFarmSync();
 });
@@ -2272,18 +2300,23 @@ function renderSkillDropdowns() {
 
     
     const levelTag = state.skillLevels ? ` (Nv. ${state.skillLevels[skill.key]})` : '';
+    const isLocked = state.saveLoaded;
     return `
-      <div class="skill-dropdown ${isOpen ? 'open' : ''}" data-dropdown="${skill.key}">
-        <button type="button" class="skill-trigger" data-toggle-skill="${skill.key}" aria-expanded="${isOpen}">
+      <div class="skill-dropdown ${!isLocked && isOpen ? 'open' : ''} ${isLocked ? 'is-locked' : ''}" data-dropdown="${skill.key}">
+        <button
+          type="button"
+          class="skill-trigger"
+          data-toggle-skill="${skill.key}"
+          aria-expanded="${!isLocked && isOpen}"
+          ${isLocked ? 'disabled title="Bloqueado: profesiones cargadas desde tu partida"' : ''}
+        >
           <span class="skill-trigger-head">
             <span>${skill.label}${levelTag}</span>
-            <span class="skill-caret">v</span>
+            ${isLocked ? '' : '<span class="skill-caret">v</span>'}
           </span>
           <span class="skill-summary">${getSkillSummaryText(skill)}</span>
         </button>
-        <div class="skill-menu">
-          ${branchesHtml}
-        </div>
+        ${isLocked ? '' : `<div class="skill-menu">${branchesHtml}</div>`}
       </div>
     `;
   }).join('');
@@ -2292,6 +2325,7 @@ function renderSkillDropdowns() {
   container.querySelectorAll('[data-toggle-skill]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (state.saveLoaded) return;
       const key = btn.dataset.toggleSkill;
       openSkillKey = openSkillKey === key ? null : key;
       renderSkillDropdowns();
