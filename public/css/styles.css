@@ -1657,6 +1657,114 @@ select option:checked {
 }
 
 /* =========================================
+   PESTAÑA ACERCA DE
+   ========================================= */
+.about-hero {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.about-avatar {
+  flex-shrink: 0;
+}
+
+.about-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.about-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.about-chip {
+  background: var(--parchment);
+  color: var(--text-main);
+  border: 2px solid var(--wood-dark);
+  padding: 0.12rem 0.55rem;
+  font-family: var(--font-pixel);
+  font-size: 1.15rem;
+}
+
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0.9rem;
+}
+
+.team-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.team-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.team-avatar {
+  width: 44px;
+  height: 44px;
+  background: var(--parchment);
+  border: 3px solid var(--wood-dark);
+  box-shadow: inset 2px 2px 0 var(--wood-light), inset -2px -2px 0 var(--slot-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.team-avatar .pixel-icon {
+  width: 26px;
+  height: 26px;
+  image-rendering: pixelated;
+}
+
+.team-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.team-name {
+  font-family: var(--font-pixel);
+  font-size: 1.55rem;
+  font-weight: normal;
+  line-height: 1.05;
+  color: var(--text-main);
+}
+
+.team-handle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.team-role {
+  align-self: flex-start;
+  background: var(--accent);
+  color: #fff9ea;
+  border: 2px solid var(--wood-dark);
+  padding: 0.1rem 0.55rem;
+  font-family: var(--font-pixel);
+  font-size: 1.1rem;
+}
+
+.team-desc {
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+/* =========================================
    RESPONSIVO
    ========================================= */
 @media (max-width: 1024px) {
@@ -1780,8 +1888,14 @@ select option:checked {
   .kpi-slots-grid,
   .rewards-progress-grid,
   .shared-graph-grid,
+  .team-grid,
   .calc-inline-row {
     grid-template-columns: 1fr;
+  }
+
+  .about-hero {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .kpi-value {
