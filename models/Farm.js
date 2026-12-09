@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { SEASONS } from './Crop.js';
 
 export const PROCESS_TYPES = ['raw', 'keg', 'jar'];
+export const FERTILIZER_TYPES = ['none', 'speed_gro', 'deluxe_speed_gro', 'hyper_speed_gro'];
 export const WEATHERS = ['sunny', 'rainy'];
 
 export const PROFESSION_SLUGS = [
@@ -105,9 +106,12 @@ const farmSchema = new mongoose.Schema(
     chestItems: { type: [String], default: null },
     // true cuando el <bundleData> de la partida difiere del vanilla.
     modsDetected: { type: Boolean, default: false },
+    // true cuando el jugador ya leyó el libro "Amistad 101" (+10% puntos de amistad).
+    hasFriendshipBook: { type: Boolean, default: false },
 
     simulations: {
       processType: { type: String, enum: PROCESS_TYPES, default: 'raw' },
+      fertilizer: { type: String, enum: FERTILIZER_TYPES, default: 'none' },
       cropsBySeason: {
         spring: { type: [plannedCropSchema], default: [] },
         summer: { type: [plannedCropSchema], default: [] },

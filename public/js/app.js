@@ -124,6 +124,7 @@ function populateGiftOptions() {
 // Lista de lotes tal como llegan de la API, y su versión aplanada (una fila por ítem) para los renders.
 let bundlesCatalog = [];
 let ccItems = [];
+let missingBundleItems = [];
 let bundlesLoadFailed = false;
 
 // El lote secreto del MercaJoja abandonado ("El extraviado") se desbloquea después de
@@ -141,57 +142,102 @@ const QUALITY_LABELS = { 1: 'plata', 2: 'oro', 4: 'iridio' };
 // Aplana los lotes de la API a una fila por ítem, con la forma que ya usan los renders.
 // La clave de cada fila es "bundleId:posición" (no el itemId, porque hay ids repetidos,
 // como la madera en Construcción). Cada lote de la Bóveda es una sola fila marcada de oro.
-function adaptBundles(apiBundles) {
+function adaptBundleList(bundlesList) {
   const rows = [];
-  apiBundles
-    .filter((bundle) => !CC_EXCLUDED_ROOMS.includes(bundle.room))
-    .forEach((bundle) => {
-      const rewardName = bundle.reward
-        ? (bundle.reward.quantity > 1 ? `${bundle.reward.name.es} (x${bundle.reward.quantity})` : bundle.reward.name.es)
-        : 'Sin recompensa';
-      const common = {
-        bundleId: bundle.bundleId,
-        bundle: bundle.name.es,
-        room: bundle.room,
-        roomName: bundle.roomName?.es || bundle.room,
-        roomReward: bundle.roomReward?.es || bundle.room,
-        reward: rewardName,
-        minRequired: bundle.minRequired, // null = hay que entregar todos
-        done: false, // empieza sin marcar; al cargar una partida se rellena con su progreso
-        lockedFromSave: false // true cuando ya venía entregado en el XML de la partida
-      };
+  bundlesList.forEach((bundle) => {
+    const rewardName = bundle.reward
+      ? (bundle.reward.quantity > 1 ? `${bundle.reward.name.es} (x${bundle.reward.quantity})` : bundle.reward.name.es)
+      : (bundle.roomReward?.es || 'Sin recompensa');
+    const common = {
+      bundleId: bundle.bundleId,
+      bundle: bundle.name.es,
+      room: bundle.room,
+      roomName: bundle.roomName?.es || bundle.room,
+      roomReward: bundle.roomReward?.es || bundle.room,
+      reward: rewardName,
+      minRequired: bundle.minRequired, // null = hay que entregar todos
+      done: false, // empieza sin marcar; al cargar una partida se rellena con su progreso
+      lockedFromSave: false // true cuando ya venía entregado en el XML de la partida
+    };
 
-      if (bundle.goldCost !== null) {
-        rows.push({
-          ...common,
-          id: `${bundle.bundleId}:oro`,
-          itemId: '-1',
-          name: bundle.name.es,
-          isGold: true,
-          seasons: [],
-          note: bundle.note || `Entregar ${bundle.goldCost.toLocaleString('es')} de oro`,
-          deps: Array.isArray(bundle.deps) ? bundle.deps : []
-        });
-        return;
-      }
+    if (bundle.goldCost !== null) {
+      rows.push({
+        ...common,
+        id: `${bundle.bundleId}:oro`,
+        itemId: '-1',
+        name: bundle.name.es,
+        isGold: true,
+        goldCost: bundle.goldCost,
+        quantity: 1,
+        minQuality: 0,
+        seasons: [],
+        note: bundle.note || `Entregar ${bundle.goldCost.toLocaleString('es')} de oro`,
+        deps: Array.isArray(bundle.deps) ? bundle.deps : []
+      });
+      return;
+    }
 
-      bundle.items.forEach((item, index) => {
-        const id = `${bundle.bundleId}:${index}`;
-        const quality = QUALITY_LABELS[item.minQuality] ? `Calidad ${QUALITY_LABELS[item.minQuality]} o superior` : '';
-        const defaultNote = [`Cantidad: ${item.quantity}`, quality].filter(Boolean).join(' · ');
-        rows.push({
-          ...common,
-          id,
-          itemId: item.itemId,
-          name: item.quantity > 1 ? `${item.name.es} (x${item.quantity})` : item.name.es,
-          isGold: false,
-          seasons: item.seasons, // [] = cualquier estación
-          note: item.note || defaultNote,
-          deps: Array.isArray(item.deps) ? item.deps : []
-        });
+    bundle.items.forEach((item, index) => {
+      const id = `${bundle.bundleId}:${index}`;
+      const quality = QUALITY_LABELS[item.minQuality] ? `Calidad ${QUALITY_LABELS[item.minQuality]} o superior` : '';
+      const defaultNote = [`Cantidad: ${item.quantity}`, quality].filter(Boolean).join(' · ');
+      rows.push({
+        ...common,
+        id,
+        itemId: item.itemId,
+        name: item.quantity > 1 ? `${item.name.es} (x${item.quantity})` : item.name.es,
+        isGold: false,
+        goldCost: null,
+        quantity: item.quantity || 1,
+        minQuality: item.minQuality || 0,
+        seasons: item.seasons, // [] = cualquier estación
+        note: item.note || defaultNote,
+        deps: Array.isArray(item.deps) ? item.deps : []
       });
     });
+  });
   return rows;
+}
+
+function adaptBundles(apiBundles) {
+  return adaptBundleList(apiBundles.filter((bundle) => !CC_EXCLUDED_ROOMS.includes(bundle.room)));
+}
+
+function getAllCcRows() {
+  return [...ccItems, ...missingBundleItems];
+}
+
+// Revisa si el jugador ya tiene el ítem (con la calidad mínima) en sus cofres/nevera,
+// o suficiente oro en Fondos para los lotes de la Bóveda.
+function getChestStockForCcItem(item) {
+  if (!item || item.done) return null;
+  if (item.isGold && item.goldCost !== null) {
+    return state.budget >= item.goldCost
+      ? { status: 'ready', label: 'Te alcanza' }
+      : null;
+  }
+  if (!Array.isArray(state.availableItems) || state.availableItems.length === 0) return null;
+  const minQ = item.minQuality || 0;
+  const requiredQty = item.quantity || 1;
+  let have = 0;
+  state.availableItems.forEach((entry) => {
+    if (entry.itemId === item.itemId && (entry.quality || 0) >= minQ) {
+      have += entry.quantity || 0;
+    }
+  });
+  if (have <= 0) return null;
+  if (have >= requiredQty) {
+    return { status: 'ready', label: `En cofres (x${have})` };
+  }
+  return { status: 'partial', label: `En cofres (${have}/${requiredQty})` };
+}
+
+function renderCcStockBadge(item, isBundleComplete = false) {
+  if (isBundleComplete) return '';
+  const stock = getChestStockForCcItem(item);
+  if (!stock) return '';
+  const cls = stock.status === 'ready' ? 'is-ready' : 'is-partial';
+  return `<span class="cc-stock-badge ${cls}">${stock.label}</span>`;
 }
 
 // Pide los lotes a la API. Si falla, no tumba el resto del arranque: marca el error
@@ -202,6 +248,9 @@ async function loadBundles() {
     if (!response.ok) throw new Error(`La API respondió ${response.status}`);
     bundlesCatalog = await response.json();
     ccItems = adaptBundles(bundlesCatalog);
+    missingBundleItems = adaptBundleList(
+      bundlesCatalog.filter((bundle) => CC_EXCLUDED_ROOMS.includes(bundle.room))
+    );
     if (state.communityCenter) applyCommunityCenterFromSave();
     bundlesLoadFailed = false;
   } catch (error) {
@@ -376,8 +425,9 @@ function detectModdedBundles(ccSave) {
 
 // Aplica el progreso de la partida a ccItems: lee las casillas en el orden de la partida y descarta ingredientes no vanilla.
 function applyCommunityCenterFromSave() {
-  if (ccItems.length === 0) return;
-  ccItems.forEach((item) => {
+  const allRows = getAllCcRows();
+  if (allRows.length === 0) return;
+  allRows.forEach((item) => {
     item.done = false;
     item.lockedFromSave = false;
   });
@@ -386,7 +436,7 @@ function applyCommunityCenterFromSave() {
   state.communityCenter.modsDetected = detectModdedBundles(state.communityCenter);
 
   const rowsByBundleId = new Map();
-  ccItems.forEach((row) => {
+  allRows.forEach((row) => {
     if (!rowsByBundleId.has(row.bundleId)) rowsByBundleId.set(row.bundleId, []);
     rowsByBundleId.get(row.bundleId).push(row);
   });
@@ -505,6 +555,21 @@ function parsePlayerSkillsSave(xml) {
   };
 
   return { skills, skillLevels };
+}
+
+// Detecta si el jugador ya leyó el libro "Amistad 101" (Book_Friendship en player > stats > Values).
+function parseFriendshipBookSave(xml) {
+  const playerNode = getXmlDirectChild(xml && xml.documentElement, 'player');
+  const statsNode = getXmlDirectChild(playerNode, 'stats');
+  const valuesNode = getXmlDirectChild(statsNode, 'Values');
+  if (!valuesNode) return false;
+  return [...valuesNode.children].some((item) => {
+    if (item.tagName !== 'item') return false;
+    const key = getXmlDirectChild(getXmlDirectChild(item, 'key'), 'string')?.textContent?.trim();
+    if (key !== 'Book_Friendship') return false;
+    const val = Number(getXmlDirectChild(getXmlDirectChild(item, 'value'), 'unsignedInt')?.textContent);
+    return Number.isFinite(val) && val > 0;
+  });
 }
 
 // Suma los objetos vanilla de todos los cofres del jugador y la nevera de FarmHouse,
@@ -631,9 +696,9 @@ function buildFarmPayload() {
         }))
     : [];
 
-  // Agrupa ccItems por bundleId en su orden vanilla para guardar estado y bloqueo desde el XML.
+  // Agrupa ccItems + lote secreto por bundleId en su orden vanilla para guardar estado y bloqueo desde el XML.
   const bundlesMap = new Map();
-  ccItems.forEach((row) => {
+  getAllCcRows().forEach((row) => {
     if (!bundlesMap.has(row.bundleId)) {
       bundlesMap.set(row.bundleId, { itemsDone: [], itemsLocked: [] });
     }
@@ -674,8 +739,10 @@ function buildFarmPayload() {
     availableItems: Array.isArray(state.availableItems) ? state.availableItems : [],
     chestItems: [...state.chestItems],
     modsDetected: Boolean(state.communityCenter?.modsDetected),
+    hasFriendshipBook: Boolean(state.hasFriendshipBook),
     simulations: {
       processType: state.processType,
+      fertilizer: state.fertilizer,
       cropsBySeason: {
         spring: mapCrops(state.activeCropsBySeason.spring),
         summer: mapCrops(state.activeCropsBySeason.summer),
@@ -831,10 +898,11 @@ function applySavedFarm(farm) {
     areasComplete,
     modsDetected: Boolean(farm.modsDetected)
   };
-  if (Array.isArray(farm.communityCenter?.bundles) && ccItems.length > 0) {
+  const allRows = getAllCcRows();
+  if (Array.isArray(farm.communityCenter?.bundles) && allRows.length > 0) {
     const bundleById = new Map(farm.communityCenter.bundles.map((b) => [b.bundleId, b]));
     const indexByBundle = new Map();
-    ccItems.forEach((row) => {
+    allRows.forEach((row) => {
       const idx = indexByBundle.get(row.bundleId) || 0;
       indexByBundle.set(row.bundleId, idx + 1);
       const savedBundle = bundleById.get(row.bundleId);
@@ -848,6 +916,11 @@ function applySavedFarm(farm) {
     });
   }
 
+  // Restaura estado del libro "Amistad 101" leído en la partida.
+  state.hasFriendshipBook = Boolean(farm.hasFriendshipBook);
+  const bookCheckbox = document.getElementById('calc-friendship-book');
+  if (bookCheckbox) bookCheckbox.checked = state.hasFriendshipBook;
+
   // Restaura ítems de cofres/nevera y las etiquetas del buscador inverso (respetando ediciones manuales).
   state.availableItems = Array.isArray(farm.availableItems) ? farm.availableItems : [];
   if (Array.isArray(farm.chestItems)) {
@@ -856,13 +929,17 @@ function applySavedFarm(farm) {
     syncChestGiftTagsFromSave();
   }
 
-  // Restaura simulaciones de cultivos y tipo de procesado.
+  // Restaura simulaciones de cultivos, tipo de procesado y fertilizante.
   if (farm.simulations) {
     if (farm.simulations.processType) {
       state.processType = farm.simulations.processType;
       if (processSelectSummary) processSelectSummary.value = state.processType;
       if (processSelectEcon) processSelectEcon.value = state.processType;
     }
+    state.fertilizer = FERTILIZER_SPEED_PCT[farm.simulations.fertilizer] !== undefined
+      ? farm.simulations.fertilizer
+      : 'none';
+    if (fertilizerSelect) fertilizerSelect.value = state.fertilizer;
     if (farm.simulations.cropsBySeason) {
       ['spring', 'summer', 'fall', 'winter'].forEach((season) => {
         const list = farm.simulations.cropsBySeason[season];
@@ -936,6 +1013,7 @@ async function resetToFreeMode() {
   state.weather = 'sunny';
   state.budget = 15000;
   state.processType = 'raw';
+  state.fertilizer = 'none';
   state.skills = {
     farming: { lv5: null, lv10: null },
     mining: { lv5: null, lv10: null },
@@ -948,9 +1026,10 @@ async function resetToFreeMode() {
   state.chestItems = ['Café', 'Amatista', 'Queso de cabra'];
   state.metVillagers = null;
   state.friendship = null;
+  state.hasFriendshipBook = false;
   state.communityCenter = null;
   state.farmMeta = { gameId: null, farmName: '', playerName: '', gameVersion: null, year: 1 };
-  ccItems.forEach((row) => {
+  getAllCcRows().forEach((row) => {
     row.done = false;
     row.lockedFromSave = false;
   });
@@ -970,6 +1049,9 @@ async function resetToFreeMode() {
   if (weatherSelect) weatherSelect.value = state.weather;
   if (processSelectSummary) processSelectSummary.value = state.processType;
   if (processSelectEcon) processSelectEcon.value = state.processType;
+  if (fertilizerSelect) fertilizerSelect.value = state.fertilizer;
+  const bookCheckbox = document.getElementById('calc-friendship-book');
+  if (bookCheckbox) bookCheckbox.checked = false;
 
   setHudLocked(false);
   if (calcCurrentHeartsInput) calcCurrentHeartsInput.value = '3';
@@ -1095,6 +1177,7 @@ const state = {
   weather: 'sunny',
   budget: 15000,
   processType: 'raw',
+  fertilizer: 'none',
   skills: {
     farming: { lv5: null, lv10: null },
     mining: { lv5: null, lv10: null },
@@ -1134,6 +1217,8 @@ const state = {
   // Puntos y relación (Friendly, Dating, Married) de cada aldeano según la partida
   // cargada, ej. { Abigail: { points: 2749, status: 'Dating' } }. null = no hay partida.
   friendship: null,
+  // true si el jugador ya leyó el libro "Amistad 101" (+10% puntos de amistad).
+  hasFriendshipBook: false,
   // Progreso del Centro Cívico leído de la partida cargada (null = no hay partida).
   communityCenter: null,
   // Token y metadatos de la granja sincronizada con /api/farms.
@@ -1151,6 +1236,7 @@ const weatherSelect = document.getElementById('weather-select');
 const budgetInput = document.getElementById('gold-budget');
 const processSelectSummary = document.getElementById('process-type');
 const processSelectEcon = document.getElementById('econ-process-type');
+const fertilizerSelect = document.getElementById('econ-fertilizer');
 const panelHud = document.querySelector('.panel-hud');
 const clearSaveBtn = document.getElementById('clear-save-btn');
 
@@ -1165,12 +1251,19 @@ function setHudLocked(locked) {
     el.title = lockHint;
   });
 
-  // Bloquea los corazones actuales de la calculadora cuando provienen de una partida cargada.
+  // Bloquea los corazones actuales y el libro "Amistad 101" cuando provienen de una partida cargada.
   const calcCurrentHeartsEl = document.getElementById('calc-current-hearts');
   if (calcCurrentHeartsEl) {
     calcCurrentHeartsEl.disabled = isLocked;
     calcCurrentHeartsEl.title = isLocked
       ? 'Bloqueado: corazones actuales cargados desde tu partida'
+      : '';
+  }
+  const calcFriendshipBookEl = document.getElementById('calc-friendship-book');
+  if (calcFriendshipBookEl) {
+    calcFriendshipBookEl.disabled = isLocked;
+    calcFriendshipBookEl.title = isLocked
+      ? 'Bloqueado: detectado automáticamente desde tu partida'
       : '';
   }
 
@@ -1469,6 +1562,9 @@ saveFileInput.addEventListener('change', (e) => {
       }
       state.availableItems = parseAvailableItemsSave(xml);
       syncChestGiftTagsFromSave();
+      state.hasFriendshipBook = parseFriendshipBookSave(xml);
+      const bookCheckbox = document.getElementById('calc-friendship-book');
+      if (bookCheckbox) bookCheckbox.checked = state.hasFriendshipBook;
       // Guarda metadatos del XML y persiste/actualiza la granja en /api/farms.
       state.farmMeta = {
         gameId: getXmlDirectChild(root, 'uniqueIDForThisGame')?.textContent?.trim() || null,
@@ -1539,13 +1635,48 @@ function calcUnitSellPrice(crop, quality = 0) {
   return tillerEligible && isTiller ? Math.floor((baseQuality * 11) / 10) : baseQuality;
 }
 
+// Bonos de velocidad de crecimiento en Stardew 1.6 (se suman con +10% de Agricultor).
+const FERTILIZER_SPEED_PCT = {
+  none: 0,
+  speed_gro: 10,
+  deluxe_speed_gro: 25,
+  hyper_speed_gro: 33
+};
+
+const OUTDOOR_SEASONS = ['spring', 'summer', 'fall'];
+
+// Calcula los días disponibles para un cultivo incluyendo estaciones exteriores consecutivas
+// (ej. Maíz/Trigo/Girasol en Verano+Otoño o Grano de café en Primavera+Verano).
+function getCropDaysWindow(crop) {
+  let daysRemaining = 28 - state.day;
+  let extraSeasons = 0;
+  let lastSeason = state.season;
+
+  if (Array.isArray(crop.seasons) && crop.seasons.length > 1 && crop.seasons.length < 4) {
+    const startIdx = OUTDOOR_SEASONS.indexOf(state.season);
+    if (startIdx >= 0) {
+      for (let i = startIdx + 1; i < OUTDOOR_SEASONS.length; i += 1) {
+        const nextSeason = OUTDOOR_SEASONS[i];
+        if (!crop.seasons.includes(nextSeason)) break;
+        daysRemaining += 28;
+        extraSeasons += 1;
+        lastSeason = nextSeason;
+      }
+    }
+  }
+
+  return { daysRemaining, extraSeasons, lastSeason };
+}
+
 function calcCropMetrics(crop, qty) {
-  const effectiveGrow = hasFarmingProf('agriculturist')
-    ? Math.max(1, Math.floor(crop.growDays * 0.9))
-    : crop.growDays;
+  // Aceleradores + Agricultor (+10%) suman porcentajes y redondean hacia arriba los días ahorrados.
+  const fertPct = FERTILIZER_SPEED_PCT[state.fertilizer] || 0;
+  const totalSpeedPct = fertPct + (hasFarmingProf('agriculturist') ? 10 : 0);
+  const daysSaved = totalSpeedPct > 0 ? Math.ceil((crop.growDays * totalSpeedPct) / 100) : 0;
+  const effectiveGrow = Math.max(1, crop.growDays - daysSaved);
 
   const unitSell = calcUnitSellPrice(crop, 0);
-  const daysRemaining = 28 - state.day;
+  const { daysRemaining, extraSeasons, lastSeason } = getCropDaysWindow(crop);
   const canHarvest = daysRemaining >= effectiveGrow;
   const harvests = canHarvest
     ? (crop.regrow > 0 ? 1 + Math.floor((daysRemaining - effectiveGrow) / crop.regrow) : 1)
@@ -1563,6 +1694,9 @@ function calcCropMetrics(crop, qty) {
     ? Number(((unitSell * harvests * crop.yieldPerHarvest - crop.seedCost) / daysOccupied).toFixed(1))
     : 0;
   const lastDayToPlant = 28 - effectiveGrow;
+  const lastDayLabel = extraSeasons > 0
+    ? `${SEASON_NAMES[lastSeason]} ${lastDayToPlant}`
+    : `Día ${lastDayToPlant}`;
 
   return {
     effectiveGrow,
@@ -1571,6 +1705,9 @@ function calcCropMetrics(crop, qty) {
     totalProfit,
     profitPerDay,
     lastDayToPlant,
+    lastDayLabel,
+    extraSeasons,
+    lastSeason,
     canHarvest
   };
 }
@@ -1592,10 +1729,12 @@ function renderEconomyTable() {
   const daysLabel = daysLeft === 1 ? 'Queda 1 día' : `Quedan ${daysLeft} días`;
   document.getElementById('days-left-badge').textContent = `${daysLabel} en ${SEASON_NAMES[state.season]}`;
   document.getElementById('econ-season-pill').textContent = `Solo cultivos de ${SEASON_NAMES[state.season]}`;
+  const budgetBar = document.getElementById('econ-budget-summary');
 
   if (cropsLoadFailed && cropsCatalog.length === 0) {
     tbody.innerHTML =
       '<tr><td colspan="9">No se pudo cargar el catálogo de cultivos. Revisa que el servidor esté funcionando.</td></tr>';
+    if (budgetBar) budgetBar.hidden = true;
     const kpiCrop = document.getElementById('kpi-best-crop');
     const kpiCropSub = document.getElementById('kpi-best-crop-sub');
     if (kpiCrop) kpiCrop.textContent = '—';
@@ -1609,6 +1748,7 @@ function renderEconomyTable() {
       ? 'En invierno casi no hay semillas que comprar con oro (solo el higo chumbo); las demás se consiguen por trueque.'
       : 'No hay cultivos agregados para esta estación.';
     tbody.innerHTML = `<tr><td colspan="9">${emptyMessage}</td></tr>`;
+    if (budgetBar) budgetBar.hidden = true;
     const kpiCrop = document.getElementById('kpi-best-crop');
     const kpiCropSub = document.getElementById('kpi-best-crop-sub');
     if (kpiCrop) kpiCrop.textContent = '—';
@@ -1621,23 +1761,29 @@ function renderEconomyTable() {
   }
 
   let bestCrop = null;
+  let totalInvestment = 0;
   tbody.innerHTML = activeList.map((entry, idx) => {
     const crop = catalog.find((c) => c.id === entry.id);
     if (!crop) return '';
     const m = calcCropMetrics(crop, entry.qty);
+    totalInvestment += m.totalCost;
 
     // Solo recomienda cultivos que sí alcancen a cosecharse en lo que resta de estación.
     if (m.canHarvest && (!bestCrop || m.profitPerDay > bestCrop.profitPerDay)) {
       bestCrop = { name: crop.name, seedCost: crop.seedCost, profitPerDay: m.profitPerDay };
     }
 
+    const multiTag = m.extraSeasons > 0
+      ? `<span class="multi-season-tag" title="Sobrevive hasta ${SEASON_NAMES[m.lastSeason]}">+${SEASON_NAMES[m.lastSeason]}</span>`
+      : '';
+
     return `
       <tr>
-        <td><strong>${crop.name}</strong></td>
+        <td><strong>${crop.name}</strong>${multiTag}</td>
         <td>${entry.qty}</td>
         <td>${m.totalCost.toLocaleString()}g</td>
         <td>${m.effectiveGrow}d${crop.regrow ? ` (+${crop.regrow}d)` : ''}</td>
-        <td>Día ${m.lastDayToPlant}</td>
+        <td>${m.lastDayLabel}</td>
         <td><strong>${m.profitPerDay}g/día</strong></td>
         <td>${m.totalProfit.toLocaleString()}g</td>
         <td class="${m.canHarvest ? 'status-ok' : 'status-late'}">
@@ -1647,6 +1793,21 @@ function renderEconomyTable() {
       </tr>
     `;
   }).join('');
+
+  if (budgetBar) {
+    const remaining = state.budget - totalInvestment;
+    const isOver = remaining < 0;
+    budgetBar.hidden = false;
+    budgetBar.classList.toggle('is-over-budget', isOver);
+    budgetBar.innerHTML = `
+      <span>Inversión total: <strong>${totalInvestment.toLocaleString()}g</strong> · Fondos: <strong>${state.budget.toLocaleString()}g</strong></span>
+      <span class="${isOver ? 'budget-status-over' : 'budget-status-ok'}">
+        ${isOver
+          ? `Te faltan ${Math.abs(remaining).toLocaleString()}g para cubrir estas semillas`
+          : `Te sobran ${remaining.toLocaleString()}g tras sembrar`}
+      </span>
+    `;
+  }
 
   const kpiCrop = document.getElementById('kpi-best-crop');
   const kpiCropSub = document.getElementById('kpi-best-crop-sub');
@@ -1888,6 +2049,11 @@ function renderRelations() {
     summaryBox.innerHTML = errHtml;
     const calcSelect = document.getElementById('calc-villager');
     if (calcSelect) calcSelect.innerHTML = '<option value="">Sin datos de aldeanos</option>';
+    const bdayBanner = document.getElementById('birthday-banner');
+    if (bdayBanner) {
+      bdayBanner.hidden = true;
+      bdayBanner.innerHTML = '';
+    }
     document.getElementById('kpi-next-bday').textContent = '—';
     document.getElementById('kpi-next-bday-sub').textContent = 'Sin datos de aldeanos';
     renderSharedTastes();
@@ -1920,17 +2086,38 @@ function renderRelations() {
     const bdayOfYear = seasonOrder.indexOf(v.birthday.season) * 28 + (v.birthday.day - 1);
     return (bdayOfYear - todayOfYear + 112) % 112;
   };
+  // NUEVO: muestra un aviso discreto en el HUD cuando hoy es el cumpleaños de un aldeano visible.
+  const todayBdays = visible.filter((v) => v.birthday.season === state.season && v.birthday.day === state.day);
+  const bdayBanner = document.getElementById('birthday-banner');
+  if (bdayBanner) {
+    if (todayBdays.length > 0) {
+      const names = todayBdays.map((v) => v.name).join(' y ');
+      bdayBanner.innerHTML = `<img class="pixel-icon-sm" src="assets/img/HeartIconLarge.png" alt=""><span>¡Hoy es cumpleaños de ${names}!</span>`;
+      bdayBanner.hidden = false;
+    } else {
+      bdayBanner.hidden = true;
+      bdayBanner.innerHTML = '';
+    }
+  }
+
   const nextBday = [...visible].sort((a, b) => daysUntilBirthday(a) - daysUntilBirthday(b))[0];
+  const kpiNextBdayEl = document.getElementById('kpi-next-bday');
+  const kpiBdayCard = kpiNextBdayEl?.closest?.('.kpi-slot');
   if (nextBday) {
-    const when = nextBday.birthday.season === state.season
-      ? `Día ${nextBday.birthday.day}`
-      : `${SEASON_NAMES[nextBday.birthday.season]} ${nextBday.birthday.day}`;
-    document.getElementById('kpi-next-bday').textContent = `${nextBday.name} (${when})`;
+    const isToday = daysUntilBirthday(nextBday) === 0;
+    const when = isToday
+      ? '¡Hoy!'
+      : (nextBday.birthday.season === state.season
+          ? `Día ${nextBday.birthday.day}`
+          : `${SEASON_NAMES[nextBday.birthday.season]} ${nextBday.birthday.day}`);
+    kpiNextBdayEl.textContent = `${nextBday.name} (${when})`;
     document.getElementById('kpi-next-bday-sub').textContent =
       `Ama: ${nextBday.loves.slice(0, 2).map((gift) => gift.name).join(', ')}`;
+    if (kpiBdayCard) kpiBdayCard.classList.toggle('is-birthday-today', isToday);
   } else {
-    document.getElementById('kpi-next-bday').textContent = '—';
+    kpiNextBdayEl.textContent = '—';
     document.getElementById('kpi-next-bday-sub').textContent = '';
+    if (kpiBdayCard) kpiBdayCard.classList.remove('is-birthday-today');
   }
 
   renderSharedTastes(); // La red de gustos compartidos ahora se dibuja aparte
@@ -2065,8 +2252,20 @@ function getHeartInputMax(villager, cap) {
   return (villager && villager.canBeRomanced) || cap === 14 ? 14 : 10;
 }
 
+// Puntos exactos de regalo de cumpleaños (×8) en Stardew Valley 1.6 por cada nivel de regalo.
+const BIRTHDAY_PTS_BY_GIFT_TIER = {
+  80: 640,
+  88: 704,
+  100: 800,
+  120: 960,
+  45: 360,
+  49: 396,
+  56: 450,
+  67: 540
+};
+
 // Ahora usa al aldeano elegido: respeta su máximo de corazones, usa los
-// puntos exactos de la partida y sugiere regalos que ama.
+// puntos exactos de la partida, contempla cumpleaños (×8) y cruza con tus cofres.
 function updateHeartCalculator() {
   const out = document.getElementById('heart-calc-text');
   if (villagersLoadFailed && villagers.length === 0) {
@@ -2081,6 +2280,35 @@ function updateHeartCalculator() {
 
   const currentInput = document.getElementById('calc-current-hearts');
   const targetInput = document.getElementById('calc-target-hearts');
+  // La casilla de regalo de cumpleaños (×8) solo se habilita si hoy es el cumpleaños del aldeano.
+  const isBirthdayToday = Boolean(
+    villager && villager.birthday &&
+    villager.birthday.season === state.season &&
+    villager.birthday.day === state.day
+  );
+  const birthdayCheckbox = document.getElementById('calc-include-birthday');
+  if (birthdayCheckbox) {
+    birthdayCheckbox.disabled = !isBirthdayToday;
+    if (!isBirthdayToday) {
+      birthdayCheckbox.checked = false;
+      const bdayText = villager?.birthday
+        ? `${SEASON_NAMES[villager.birthday.season]} ${villager.birthday.day}`
+        : '';
+      birthdayCheckbox.title = bdayText
+        ? `Solo disponible el día de su cumpleaños (${bdayText})`
+        : '';
+    } else {
+      birthdayCheckbox.title = `¡Hoy es el cumpleaños de ${villager.name}!`;
+    }
+    if (birthdayCheckbox.parentElement) {
+      birthdayCheckbox.parentElement.title = birthdayCheckbox.title;
+    }
+  }
+  const includeBirthday = isBirthdayToday && Boolean(birthdayCheckbox?.checked);
+  const bookCheckbox = document.getElementById('calc-friendship-book');
+  const hasFriendshipBook = state.saveLoaded
+    ? Boolean(state.hasFriendshipBook)
+    : Boolean(bookCheckbox?.checked);
   currentInput.max = inputMax;
   targetInput.max = inputMax;
 
@@ -2096,7 +2324,12 @@ function updateHeartCalculator() {
     clampIntegerInput(targetInput, 0, inputMax, targetMin, { allowEmpty: true });
   }
 
-  const ptsPerGift = Number(document.getElementById('calc-gift-tier').value) || 80;
+  const basePtsPerGift = Number(document.getElementById('calc-gift-tier').value) || 80;
+  const baseBirthdayPts = BIRTHDAY_PTS_BY_GIFT_TIER[basePtsPerGift] || basePtsPerGift * 8;
+  // Libro "Amistad 101" (+10% en Farmer::changeFriendship con truncamiento entero).
+  const ptsPerGift = hasFriendshipBook ? Math.floor((basePtsPerGift * 11) / 10) : basePtsPerGift;
+  const birthdayPts = hasFriendshipBook ? Math.floor((baseBirthdayPts * 11) / 10) : baseBirthdayPts;
+  const bookSuffix = hasFriendshipBook ? ' · incluye +10% de Amistad 101' : '';
   const rawTarget = Number(targetInput.value);
   const fallbackTarget = Math.min(inputMax, Math.max(targetMin, Math.min(8, inputMax)));
   const wantedTarget = Number.isFinite(rawTarget) && rawTarget > 0
@@ -2118,10 +2351,19 @@ function updateHeartCalculator() {
   const neededPts = target * 250 - currentPts;
   if (neededPts <= 0) {
     lines.push('Ya alcanzaste esa meta de corazones.');
+  } else if (includeBirthday) {
+    const remainingAfterBday = Math.max(0, neededPts - birthdayPts);
+    if (remainingAfterBday === 0) {
+      lines.push(`Necesitas ${neededPts} puntos: te basta 1 regalo en su cumpleaños (+${birthdayPts} pts${bookSuffix}).`);
+    } else {
+      const restGifts = Math.ceil(remainingAfterBday / ptsPerGift);
+      const weeks = Math.ceil(restGifts / 2);
+      lines.push(`Necesitas ${neededPts} puntos: 1 regalo en su cumpleaños (+${birthdayPts} pts) + ${restGifts} ${restGifts === 1 ? 'regalo normal' : 'regalos normales'} (${weeks} ${weeks === 1 ? 'semana' : 'semanas'}${bookSuffix}).`);
+    }
   } else {
     const totalGifts = Math.ceil(neededPts / ptsPerGift);
     const weeks = Math.ceil(totalGifts / 2);
-    lines.push(`Necesitas ${neededPts} puntos: aprox. ${totalGifts} regalos (${weeks} ${weeks === 1 ? 'semana' : 'semanas'} dando 2 regalos/semana).`);
+    lines.push(`Necesitas ${neededPts} puntos: aprox. ${totalGifts} regalos (${weeks} ${weeks === 1 ? 'semana' : 'semanas'} dando 2 regalos/semana${bookSuffix}).`);
   }
 
   if (villager && wantedTarget > cap) {
@@ -2135,6 +2377,21 @@ function updateHeartCalculator() {
   }
 
   if (villager) {
+    if (Array.isArray(state.availableItems) && state.availableItems.length > 0) {
+      const qtyByItemId = new Map();
+      state.availableItems.forEach((entry) => {
+        qtyByItemId.set(entry.itemId, (qtyByItemId.get(entry.itemId) || 0) + (entry.quantity || 0));
+      });
+      const ownedLoves = villager.loves
+        .filter((gift) => (qtyByItemId.get(gift.itemId) || 0) > 0)
+        .sort((a, b) => Number(UNIVERSAL_LOVE_IDS.has(a.itemId)) - Number(UNIVERSAL_LOVE_IDS.has(b.itemId)))
+        .slice(0, 5)
+        .map((gift) => `${gift.name} (x${qtyByItemId.get(gift.itemId)})`);
+      if (ownedLoves.length > 0) {
+        lines.push(`<span class="heart-chest-note">Tienes en cofres: ${ownedLoves.join(', ')}.</span>`);
+      }
+    }
+
     const ideas = villager.loves
       .filter((gift) => !UNIVERSAL_LOVE_IDS.has(gift.itemId))
       .slice(0, 6)
@@ -2176,6 +2433,16 @@ calcTargetHeartsInput.addEventListener('blur', () => {
   updateHeartCalculator();
 });
 document.getElementById('calc-gift-tier').addEventListener('change', updateHeartCalculator);
+const calcIncludeBirthday = document.getElementById('calc-include-birthday');
+if (calcIncludeBirthday) calcIncludeBirthday.addEventListener('change', updateHeartCalculator);
+const calcFriendshipBook = document.getElementById('calc-friendship-book');
+if (calcFriendshipBook) {
+  calcFriendshipBook.addEventListener('change', () => {
+    if (state.saveLoaded) return;
+    state.hasFriendshipBook = calcFriendshipBook.checked;
+    updateHeartCalculator();
+  });
+}
 
 // =========================================
 // 5. CENTRO COMUNITARIO
@@ -2260,6 +2527,15 @@ function renderCommunityCenter() {
   const totalBundles = bundleStats.size;
   const completeBundles = [...bundleStats.values()].filter((s) => s.complete).length;
   const pct = Math.round((completeBundles / totalBundles) * 100);
+  // "El extraviado" (Cine) solo se desbloquea al alcanzar el 100% del Centro Cívico.
+  const unlockedMissing = missingBundleItems.length > 0 && completeBundles === totalBundles;
+  const missingRequired = unlockedMissing
+    ? (missingBundleItems[0].minRequired || missingBundleItems.length)
+    : 0;
+  const missingDoneCount = unlockedMissing
+    ? missingBundleItems.filter((item) => item.done).length
+    : 0;
+  const isMissingDone = unlockedMissing && missingDoneCount >= missingRequired;
 
   if (kpiProgress) kpiProgress.textContent = `${pct}%`;
   if (kpiSub) kpiSub.textContent = `${completeBundles} de ${totalBundles} lotes completos`;
@@ -2281,7 +2557,7 @@ function renderCommunityCenter() {
       <label>
         <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''}>
         <span class="item-info">
-          <strong>${item.name}</strong>
+          <span class="cc-item-head"><strong>${item.name}</strong>${renderCcStockBadge(item)}</span>
           <small>${item.bundle} · ${item.note}</small>
         </span>
       </label>
@@ -2321,11 +2597,11 @@ function renderCommunityCenter() {
     });
 
     // Cada tarjeta muestra la recompensa desbloqueable y el nombre de la sala desde la API.
-    rewardsGrid.innerHTML = Object.entries(rooms)
+    const cards = Object.entries(rooms)
       .filter(([, stats]) => stats.total > 0)
       .map(([, stats]) => {
-      const rPct = Math.round((stats.done / stats.total) * 100);
-      return `
+        const rPct = Math.round((stats.done / stats.total) * 100);
+        return `
       <div class="inv-slot reward-card">
         <div class="reward-head">
           <span>${stats.roomReward}</span>
@@ -2337,15 +2613,38 @@ function renderCommunityCenter() {
         </div>
       </div>
     `;
-    }).join('');
+      });
+
+    // Al completar el 100% del Centro Cívico aparece la 7.ª tarjeta: Cine (MercaJoja abandonado).
+    if (unlockedMissing) {
+      const shownDone = Math.min(missingDoneCount, missingRequired);
+      const mPct = Math.round((shownDone / missingRequired) * 100);
+      cards.push(`
+      <div class="inv-slot reward-card">
+        <div class="reward-head">
+          <span>${missingBundleItems[0].roomReward}</span>
+          <span>${mPct}% (${shownDone}/${missingRequired})</span>
+        </div>
+        <small>${missingBundleItems[0].roomName}</small>
+        <div class="progress-track">
+          <div class="progress-fill" style="width: ${mPct}%"></div>
+        </div>
+      </div>
+    `);
+    }
+
+    rewardsGrid.innerHTML = cards.join('');
   }
 
   // Lista completa filtrable (acortada con botón "Ver más" / "Ver menos")
   if (fullList) {
     const filter = filterSelect ? filterSelect.value : 'all';
-    const filtered = ccItems.filter((item) => {
+    const sourceItems = unlockedMissing ? [...ccItems, ...missingBundleItems] : ccItems;
+    const isItemBundleDone = (item) =>
+      bundleStats.has(item.bundleId) ? Boolean(bundleStats.get(item.bundleId).complete) : isMissingDone;
+    const filtered = sourceItems.filter((item) => {
       if (filter === 'current') return ccMatchesSeason(item);
-      if (filter === 'pending') return !item.done && !bundleStats.get(item.bundleId).complete;
+      if (filter === 'pending') return !item.done && !isItemBundleDone(item);
       return true;
     });
 
@@ -2361,6 +2660,7 @@ function renderCommunityCenter() {
       // los ítems pendientes que marques a mano siguen pudiendo desmarcarse.
       fullList.innerHTML = visibleItems.map((item) => {
         const isLocked = state.saveLoaded && item.lockedFromSave;
+        const isBundleDone = isItemBundleDone(item);
         const classes = [
           item.done ? 'completed' : '',
           isLocked ? 'is-locked-save' : '',
@@ -2371,7 +2671,7 @@ function renderCommunityCenter() {
       <label ${isLocked ? 'title="Ya entregado en tu partida"' : ''}>
         <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
         <span class="item-info">
-          <strong>${item.name} (${ccSeasonLabel(item)})</strong>
+          <span class="cc-item-head"><strong>${item.name} (${ccSeasonLabel(item)})</strong>${renderCcStockBadge(item, isBundleDone)}</span>
           <small>${item.bundle} · ${item.note}</small>
         </span>
       </label>
@@ -2397,9 +2697,10 @@ function renderCommunityCenter() {
     }
   }
 
+  const allCcRows = getAllCcRows();
   document.querySelectorAll('[data-cc-toggle]').forEach((cb) => {
     cb.addEventListener('change', () => {
-      const target = ccItems.find((i) => i.id === cb.dataset.ccToggle);
+      const target = allCcRows.find((i) => i.id === cb.dataset.ccToggle);
       if (!target) return;
       if (state.saveLoaded && target.lockedFromSave) {
         cb.checked = true;
@@ -2445,12 +2746,12 @@ function renderCommunityCenter() {
 
   document.querySelectorAll('[data-cc-dep]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = ccItems.find((i) => i.id === btn.dataset.ccDep);
+      const target = allCcRows.find((i) => i.id === btn.dataset.ccDep);
       const viewer = document.getElementById('dependency-viewer');
       if (!target || !viewer) return;
-      // NUEVO: resalta el ítem seleccionado y desplaza hacia la ruta en móvil/tablet.
+      // Resalta el ítem seleccionado y desplaza hacia la ruta en móvil/tablet.
       selectedCcDepId = target.id;
-      document.querySelectorAll('#full-cc-list li[data-cc-row]').forEach((li) => {
+      document.querySelectorAll('li[data-cc-row]').forEach((li) => {
         li.classList.toggle('is-selected', li.dataset.ccRow === selectedCcDepId);
       });
       viewer.innerHTML = `
@@ -2507,6 +2808,7 @@ dayInput.addEventListener('input', () => {
   renderEconomyTable();
   drawScatterChart();
   renderRelations();
+  updateHeartCalculator();
   scheduleFarmSync();
 });
 
@@ -2516,6 +2818,7 @@ dayInput.addEventListener('blur', () => {
   renderEconomyTable();
   drawScatterChart();
   renderRelations();
+  updateHeartCalculator();
 });
 
 weatherSelect.addEventListener('change', (e) => {
@@ -2530,13 +2833,26 @@ budgetInput.addEventListener('input', () => {
   const val = clampIntegerInput(budgetInput, 0, 999999999, state.budget, { allowEmpty: true });
   if (val === null) return;
   state.budget = val;
+  renderEconomyTable();
+  renderCommunityCenter();
   scheduleFarmSync();
 });
 budgetInput.addEventListener('blur', () => {
   if (state.saveLoaded) return;
   state.budget = clampIntegerInput(budgetInput, 0, 999999999, state.budget, { allowEmpty: false });
+  renderEconomyTable();
+  renderCommunityCenter();
   scheduleFarmSync();
 });
+
+if (fertilizerSelect) {
+  fertilizerSelect.addEventListener('change', (e) => {
+    state.fertilizer = FERTILIZER_SPEED_PCT[e.target.value] !== undefined ? e.target.value : 'none';
+    renderEconomyTable();
+    drawScatterChart();
+    scheduleFarmSync();
+  });
+}
 
 function syncProcessSelect(val) {
   state.processType = val;

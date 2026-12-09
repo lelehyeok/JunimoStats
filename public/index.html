@@ -144,6 +144,9 @@
 
         <!-- Fila de selectores por cada una de las 5 habilidades -->
         <div class="skills-grid" id="skills-grid" aria-label="Profesiones por habilidad"></div>
+
+        <!-- Aviso discreto cuando la fecha actual coincide con el cumpleaños de un aldeano -->
+        <div class="birthday-banner" id="birthday-banner" role="status" aria-live="polite" hidden></div>
       </section>
 
       <!-- BARRA DIVISORIA HORIZONTAL -->
@@ -251,6 +254,16 @@
                 </select>
               </div>
 
+              <div class="form-field">
+                <label for="econ-fertilizer">Fertilizante</label>
+                <select id="econ-fertilizer">
+                  <option value="none">Sin fertilizante</option>
+                  <option value="speed_gro">Acelerador básico (+10% vel.)</option>
+                  <option value="deluxe_speed_gro">Acelerador deluxe (+25% vel.)</option>
+                  <option value="hyper_speed_gro">Hiperacelerador (+33% vel.)</option>
+                </select>
+              </div>
+
               <button type="submit" class="wood-btn-inline">Agregar Cultivo</button>
             </form>
           </div>
@@ -260,6 +273,8 @@
               <h2>Comparativa de Rentabilidad y Punto de No Retorno</h2>
               <span class="sub-note" id="days-left-badge">Quedan 27 días en la estación</span>
             </header>
+
+            <div class="inv-slot budget-summary-bar" id="econ-budget-summary" hidden></div>
 
             <div class="table-wrap">
               <table class="stardew-table">
@@ -345,6 +360,16 @@
                     <option value="67">Regalo Gustado calidad Iridio (+67 pts)</option>
                   </select>
                 </div>
+
+                <label class="calc-check-row">
+                  <input type="checkbox" id="calc-include-birthday">
+                  <span>Incluir regalo de cumpleaños (×8 pts)</span>
+                </label>
+
+                <label class="calc-check-row">
+                  <input type="checkbox" id="calc-friendship-book">
+                  <span>Libro "Amistad 101" leído (+10% amistad)</span>
+                </label>
 
                 <div class="inv-slot calc-output" id="heart-calc-result">
                   <strong>Estimación:</strong>
