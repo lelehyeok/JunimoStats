@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>JunimoStats | Stardew Valley Analytics</title>
+  <link rel="icon" type="image/gif" href="assets/img/Junimo.gif">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
@@ -54,10 +55,14 @@
               <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
               <span class="save-status" id="save-file-name">Sin partida cargada</span>
               <span class="save-error" id="save-file-error" role="alert" hidden></span>
-              <br>
-              <button type="button" class="save-help-trigger" id="open-save-help-btn">
-                ¿Dónde está mi partida?
-              </button>
+              <div class="save-actions">
+                <button type="button" class="save-help-trigger" id="open-save-help-btn">
+                  ¿Dónde está mi partida?
+                </button>
+                <button type="button" class="save-help-trigger save-clear-trigger" id="clear-save-btn" hidden>
+                  Quitar partida
+                </button>
+              </div>
 
               <dialog class="save-help-modal" id="save-help-modal">
                 <div class="save-help-header">
@@ -94,7 +99,7 @@
             <div class="stat-line">
               <label for="gold-budget">Fondos:</label>
               <div class="stat-input-wrap">
-                <input type="number" id="gold-budget" value="15000" step="500" min="0">
+                <input type="number" id="gold-budget" value="15000" step="500" min="0" inputmode="numeric">
                 <span>g</span>
               </div>
             </div>
@@ -139,6 +144,9 @@
 
         <!-- Fila de selectores por cada una de las 5 habilidades -->
         <div class="skills-grid" id="skills-grid" aria-label="Profesiones por habilidad"></div>
+
+        <!-- Aviso discreto cuando la fecha actual coincide con el cumpleaños de un aldeano -->
+        <div class="birthday-banner" id="birthday-banner" role="status" aria-live="polite" hidden></div>
       </section>
 
       <!-- BARRA DIVISORIA HORIZONTAL -->
@@ -157,22 +165,22 @@
             <article class="inv-slot kpi-slot">
               <span class="slot-index">1</span>
               <span class="kpi-label">Mejor ROI Hoy</span>
-              <strong class="kpi-value" id="kpi-best-crop">Fresa</strong>
-              <small class="kpi-sub" id="kpi-best-crop-sub">+20.8g/día · 100g</small>
+              <strong class="kpi-value" id="kpi-best-crop">—</strong>
+              <small class="kpi-sub" id="kpi-best-crop-sub">Cargando cultivos...</small>
             </article>
 
             <article class="inv-slot kpi-slot">
               <span class="slot-index">2</span>
               <span class="kpi-label">Próx. Cumpleaños</span>
-              <strong class="kpi-value" id="kpi-next-bday">Haley (Día 14)</strong>
-              <small class="kpi-sub" id="kpi-next-bday-sub">Ama: Girasol, Coco</small>
+              <strong class="kpi-value" id="kpi-next-bday">—</strong>
+              <small class="kpi-sub" id="kpi-next-bday-sub">Cargando aldeanos...</small>
             </article>
 
             <article class="inv-slot kpi-slot">
               <span class="slot-index">3</span>
               <span class="kpi-label">Centro Cívico</span>
-              <strong class="kpi-value" id="kpi-cc-progress">33%</strong>
-              <small class="kpi-sub" id="kpi-cc-sub">2 de 6 ítems rastreados</small>
+              <strong class="kpi-value" id="kpi-cc-progress">—</strong>
+              <small class="kpi-sub" id="kpi-cc-sub">Cargando lotes...</small>
             </article>
           </div>
 
@@ -234,7 +242,7 @@
 
               <div class="form-field small-field">
                 <label for="crop-qty">Semillas</label>
-                <input type="number" id="crop-qty" value="20" min="1" max="999" required>
+                <input type="number" id="crop-qty" value="20" min="1" max="999" step="1" inputmode="numeric" required>
               </div>
 
               <div class="form-field">
@@ -243,6 +251,16 @@
                   <option value="raw">Venta Cruda</option>
                   <option value="keg">Barril (Vino/Jugo)</option>
                   <option value="jar">Tarro de Conservas</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="econ-fertilizer">Fertilizante</label>
+                <select id="econ-fertilizer">
+                  <option value="none">Sin fertilizante</option>
+                  <option value="speed_gro">Acelerador básico (+10% vel.)</option>
+                  <option value="deluxe_speed_gro">Acelerador deluxe (+25% vel.)</option>
+                  <option value="hyper_speed_gro">Hiperacelerador (+33% vel.)</option>
                 </select>
               </div>
 
@@ -255,6 +273,8 @@
               <h2>Comparativa de Rentabilidad y Punto de No Retorno</h2>
               <span class="sub-note" id="days-left-badge">Quedan 27 días en la estación</span>
             </header>
+
+            <div class="inv-slot budget-summary-bar" id="econ-budget-summary" hidden></div>
 
             <div class="table-wrap">
               <table class="stardew-table">
@@ -311,12 +331,7 @@
                 <div class="form-field">
                   <label for="calc-villager">Aldeano</label>
                   <select id="calc-villager">
-                    <option value="Abigail">Abigail (Cumple: Otoño 13)</option>
-                    <option value="Haley">Haley (Cumple: Primavera 14)</option>
-                    <option value="Harvey">Harvey (Cumple: Invierno 14)</option>
-                    <option value="Leah">Leah (Cumple: Invierno 23)</option>
-                    <option value="Sebastian">Sebastian (Cumple: Invierno 10)</option>
-                    <option value="Shane">Shane (Cumple: Primavera 20)</option>
+                    <option value="">Cargando aldeanos...</option>
                   </select>
                 </div>
 
@@ -340,11 +355,21 @@
                     <option value="100">Regalo Amado calidad Oro (+100 pts)</option>
                     <option value="120">Regalo Amado calidad Iridio (+120 pts)</option>
                     <option value="45">Regalo Gustado normal (+45 pts)</option>
-                    <option value="49.5">Regalo Gustado calidad Plata (+49.5 pts)</option>
-                    <option value="56.25">Regalo Gustado calidad Oro (+56.25 pts)</option>
-                    <option value="67.5">Regalo Gustado calidad Iridio (+67.5 pts)</option>
+                    <option value="49">Regalo Gustado calidad Plata (+49 pts)</option>
+                    <option value="56">Regalo Gustado calidad Oro (+56 pts)</option>
+                    <option value="67">Regalo Gustado calidad Iridio (+67 pts)</option>
                   </select>
                 </div>
+
+                <label class="calc-check-row">
+                  <input type="checkbox" id="calc-include-birthday">
+                  <span>Incluir regalo de cumpleaños (×8 pts)</span>
+                </label>
+
+                <label class="calc-check-row">
+                  <input type="checkbox" id="calc-friendship-book">
+                  <span>Libro "Amistad 101" leído (+10% amistad)</span>
+                </label>
 
                 <div class="inv-slot calc-output" id="heart-calc-result">
                   <strong>Estimación:</strong>
@@ -359,7 +384,7 @@
             <header class="panel-header">
               <h2>Red de Gustos en Común (Nodos Compartidos)</h2>
             </header>
-            <div class="form-field">
+            <div class="form-field shared-villager-field">
               <label for="shared-villager-select">Aldeano</label>
               <select id="shared-villager-select"></select>
             </div>
@@ -377,7 +402,7 @@
           <div class="inv-panel">
             <header class="panel-header">
               <h2>Progreso por Recompensa Desbloqueable</h2>
-              <span class="season-pill" id="cc-global-badge">33% Completado</span>
+              <span class="season-pill" id="cc-global-badge">—</span>
             </header>
 
             <div class="rewards-progress-grid" id="cc-rewards-grid">

@@ -22,6 +22,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 let cachedConnection = null;
 let cachedPromise = null;
 
+// Reconecta si MongoDB cerró la conexión inactiva y evita múltiples conexiones simultáneas en arranque frío.
 async function connectDB() {
   if (cachedConnection && mongoose.connection.readyState === 1) {
     return cachedConnection;
@@ -36,9 +37,8 @@ async function connectDB() {
         cachedConnection = conn;
         return conn;
       })
-      .catch((error) => {
-        cachedPromise = null; // si falla, permite reintentar en la siguiente peticion
-        throw error;
+      .finally(() => {
+        cachedPromise = null;
       });
   }
   return cachedPromise;
@@ -69,6 +69,18 @@ app.use('/api/crops', cropRoutes);
 app.use('/api/villagers', villagerRoutes);
 app.use('/api/bundles', bundleRoutes);
 app.use('/api/farms', farmRoutes);
+
+// Devuelve JSON en vez de HTML si se consulta una ruta /api inexistente o llega un JSON malformado.
+app.use('/api', (req, res) => {
+  res.status(404).json({ message: 'Ruta de API no encontrada' });
+});
+
+app.use((err, req, res, next) => {
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({ message: 'JSON inválido en el cuerpo de la petición' });
+  }
+  next(err);
+});
 if (process.env.NODE_ENV !== 'production') {
   connectDB()
     .then(() => {

@@ -13,13 +13,16 @@ const ALLOWED_FIELDS = [
   'season',
   'day',
   'year',
+  'weather',
   'money',
   'professions',
   'skillLevels',
   'friendship',
   'communityCenter',
   'availableItems',
+  'chestItems',
   'modsDetected',
+  'hasFriendshipBook',
   'simulations',
 ];
 
