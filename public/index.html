@@ -315,6 +315,7 @@
                 <datalist id="gift-options"></datalist>
                 <button type="button" class="wood-btn-inline" id="add-tag-btn">Añadir</button>
               </div>
+              <p class="gift-input-error" id="gift-input-error" role="alert" hidden></p>
 
               <div class="selected-tags" id="selected-items"></div>
 
@@ -415,11 +416,16 @@
             <article class="inv-panel">
               <header class="panel-header">
                 <h2>Checklist de Ruta Crítica</h2>
-                <select id="cc-filter-select" aria-label="Filtrar lotes">
-                  <option value="all">Todas las estaciones</option>
-                  <option value="current">Solo estación actual</option>
-                  <option value="pending">Solo pendientes</option>
-                </select>
+                <div class="cc-filters">
+                  <select id="cc-bundle-select" aria-label="Filtrar por lote">
+                    <option value="all">Todos los lotes</option>
+                  </select>
+                  <select id="cc-filter-select" aria-label="Filtrar por estación o estado">
+                    <option value="all">Todas las estaciones</option>
+                    <option value="current">Solo estación actual</option>
+                    <option value="pending">Solo pendientes</option>
+                  </select>
+                </div>
               </header>
               <ul class="checklist" id="full-cc-list"></ul>
               <div class="checklist-actions" id="cc-list-actions" hidden></div>

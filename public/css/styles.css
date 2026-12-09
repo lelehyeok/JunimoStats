@@ -762,6 +762,17 @@ select:focus-visible,
   margin-bottom: 0.75rem;
 }
 
+.gift-input-error {
+  margin: -0.45rem 0 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.gift-input-error[hidden] {
+  display: none;
+}
+
 .inventory-selector input {
   flex: 1;
   min-width: 0;
@@ -1137,6 +1148,17 @@ select:focus-visible,
   display: none;
 }
 
+.cc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cc-filters select {
+  max-width: 100%;
+}
+
 .dependency-box {
   min-height: 220px;
 }
@@ -1392,6 +1414,16 @@ select::picker(select) {
   color: var(--text-main);
   font-family: var(--font-pixel);
   font-size: 1.2rem;
+}
+
+select optgroup {
+  background: var(--slot-bg);
+  color: var(--text-muted);
+  font-family: var(--font-pixel);
+  font-size: 1.15rem;
+  font-style: normal;
+  font-weight: normal;
+  padding: 0.2rem 0.45rem;
 }
 
 select option {

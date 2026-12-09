@@ -112,10 +112,13 @@ function populateVillagerSelect() {
   });
 }
 
+let validGiftNameByNorm = new Map();
+
 // Llena la lista de sugerencias del buscador de regalos con los nombres oficiales.
 function populateGiftOptions() {
   const names = [...new Set(villagers.flatMap((v) => v.loves.map((gift) => gift.name)))]
     .sort((a, b) => a.localeCompare(b, 'es'));
+  validGiftNameByNorm = new Map(names.map((name) => [normalizeText(name), name]));
   document.getElementById('gift-options').innerHTML =
     names.map((name) => `<option value="${name}"></option>`).join('');
 }
@@ -1052,6 +1055,8 @@ async function resetToFreeMode() {
   if (fertilizerSelect) fertilizerSelect.value = state.fertilizer;
   const bookCheckbox = document.getElementById('calc-friendship-book');
   if (bookCheckbox) bookCheckbox.checked = false;
+  const ccBundleSelectEl = document.getElementById('cc-bundle-select');
+  if (ccBundleSelectEl) ccBundleSelectEl.value = 'all';
 
   setHudLocked(false);
   if (calcCurrentHeartsInput) calcCurrentHeartsInput.value = '3';
@@ -2086,7 +2091,7 @@ function renderRelations() {
     const bdayOfYear = seasonOrder.indexOf(v.birthday.season) * 28 + (v.birthday.day - 1);
     return (bdayOfYear - todayOfYear + 112) % 112;
   };
-  // NUEVO: muestra un aviso discreto en el HUD cuando hoy es el cumpleaños de un aldeano visible.
+  // Muestra un aviso discreto en el HUD cuando hoy es el cumpleaños de un aldeano visible.
   const todayBdays = visible.filter((v) => v.birthday.season === state.season && v.birthday.day === state.day);
   const bdayBanner = document.getElementById('birthday-banner');
   if (bdayBanner) {
@@ -2170,12 +2175,36 @@ function renderSharedTastes() {
 const sharedVillagerSelect = document.getElementById('shared-villager-select');
 if (sharedVillagerSelect) sharedVillagerSelect.addEventListener('change', renderSharedTastes);
 
+function showGiftInputError(message) {
+  const errEl = document.getElementById('gift-input-error');
+  if (!errEl) return;
+  errEl.textContent = message;
+  errEl.hidden = false;
+}
+
+function clearGiftInputError() {
+  const errEl = document.getElementById('gift-input-error');
+  if (!errEl) return;
+  errEl.textContent = '';
+  errEl.hidden = true;
+}
+
+// NUEVO: solo permite añadir regalos que existen en el catálogo oficial de regalos amados.
 function addChestTag() {
   const input = document.getElementById('item-tag-input');
   const val = input.value.trim().slice(0, MAX_SEARCH_LENGTH);
   if (!val) return;
-  if (!state.chestItems.some((i) => normalizeText(i) === normalizeText(val))) {
-    state.chestItems.push(val);
+
+  const norm = normalizeText(val);
+  const officialName = validGiftNameByNorm.get(norm);
+  if (!officialName) {
+    showGiftInputError('Ese objeto no existe en el catálogo de regalos amados. Elige uno de la lista.');
+    return;
+  }
+
+  clearGiftInputError();
+  if (!state.chestItems.some((i) => normalizeText(i) === norm)) {
+    state.chestItems.push(officialName);
     scheduleFarmSync();
   }
   input.value = '';
@@ -2185,6 +2214,7 @@ function addChestTag() {
 const itemTagInput = document.getElementById('item-tag-input');
 document.getElementById('add-tag-btn').addEventListener('click', addChestTag);
 itemTagInput.addEventListener('input', () => {
+  clearGiftInputError();
   if (itemTagInput.value.length > MAX_SEARCH_LENGTH) {
     itemTagInput.value = itemTagInput.value.slice(0, MAX_SEARCH_LENGTH);
   }
@@ -2494,6 +2524,47 @@ function showSeasonalFeedback(message, { undoItem = null, isUndo = false } = {})
   }, isUndo ? 2500 : 4500);
 }
 
+let lastCcBundleSelectKey = '';
+
+// Llena el selector de filtro por lote agrupado por sala (incluye "El extraviado" solo al 100%).
+function syncCcBundleSelect(unlockedMissing) {
+  const bundleSelect = document.getElementById('cc-bundle-select');
+  if (!bundleSelect) return;
+
+  const sourceItems = unlockedMissing ? [...ccItems, ...missingBundleItems] : ccItems;
+  const roomOrder = unlockedMissing ? [...CC_AREA_ROOMS, ...CC_EXCLUDED_ROOMS] : [...CC_AREA_ROOMS];
+  const byRoom = new Map();
+  const seenBundles = new Set();
+
+  sourceItems.forEach((item) => {
+    if (seenBundles.has(item.bundleId)) return;
+    seenBundles.add(item.bundleId);
+    if (!byRoom.has(item.room)) {
+      byRoom.set(item.room, { label: item.roomName || item.room, bundles: [] });
+    }
+    byRoom.get(item.room).bundles.push({ id: String(item.bundleId), name: item.bundle });
+  });
+
+  const cacheKey = `${unlockedMissing ? '1' : '0'}:${[...seenBundles].join(',')}`;
+  if (cacheKey === lastCcBundleSelectKey) return;
+  lastCcBundleSelectKey = cacheKey;
+
+  const previous = bundleSelect.value || 'all';
+  const groupsHtml = roomOrder
+    .filter((room) => byRoom.has(room))
+    .map((room) => {
+      const group = byRoom.get(room);
+      const opts = group.bundles
+        .map((b) => `<option value="${b.id}">${b.name}</option>`)
+        .join('');
+      return `<optgroup label="${group.label}">${opts}</optgroup>`;
+    })
+    .join('');
+
+  bundleSelect.innerHTML = `<option value="all">Todos los lotes</option>${groupsHtml}`;
+  bundleSelect.value = previous !== 'all' && seenBundles.has(Number(previous)) ? previous : 'all';
+}
+
 function renderCommunityCenter() {
   const kpiProgress = document.getElementById('kpi-cc-progress');
   const kpiSub = document.getElementById('kpi-cc-sub');
@@ -2503,6 +2574,7 @@ function renderCommunityCenter() {
   const fullList = document.getElementById('full-cc-list');
   const fullListActions = document.getElementById('cc-list-actions');
   const filterSelect = document.getElementById('cc-filter-select');
+  const bundleSelect = document.getElementById('cc-bundle-select');
 
   // Sin lotes (API caída o aún cargando): avisos en vez de mostrar números inventados.
   if (ccItems.length === 0) {
@@ -2636,13 +2708,17 @@ function renderCommunityCenter() {
     rewardsGrid.innerHTML = cards.join('');
   }
 
-  // Lista completa filtrable (acortada con botón "Ver más" / "Ver menos")
+  syncCcBundleSelect(unlockedMissing);
+
+  // Lista completa filtrable por lote y estación/estado (acortada con botón "Ver más" / "Ver menos")
   if (fullList) {
     const filter = filterSelect ? filterSelect.value : 'all';
+    const selectedBundle = bundleSelect ? bundleSelect.value : 'all';
     const sourceItems = unlockedMissing ? [...ccItems, ...missingBundleItems] : ccItems;
     const isItemBundleDone = (item) =>
       bundleStats.has(item.bundleId) ? Boolean(bundleStats.get(item.bundleId).complete) : isMissingDone;
     const filtered = sourceItems.filter((item) => {
+      if (selectedBundle !== 'all' && String(item.bundleId) !== selectedBundle) return false;
       if (filter === 'current') return ccMatchesSeason(item);
       if (filter === 'pending') return !item.done && !isItemBundleDone(item);
       return true;
@@ -2655,7 +2731,8 @@ function renderCommunityCenter() {
         fullListActions.innerHTML = '';
       }
     } else {
-      const visibleItems = ccShowAll ? filtered : filtered.slice(0, CC_LIST_INITIAL_COUNT);
+      const showAllForSelection = ccShowAll || selectedBundle !== 'all';
+      const visibleItems = showAllForSelection ? filtered : filtered.slice(0, CC_LIST_INITIAL_COUNT);
       // Bloquea las casillas de ítems que ya venían entregados en la partida cargada;
       // los ítems pendientes que marques a mano siguen pudiendo desmarcarse.
       fullList.innerHTML = visibleItems.map((item) => {
@@ -2681,7 +2758,7 @@ function renderCommunityCenter() {
       }).join('');
 
       if (fullListActions) {
-        if (filtered.length > CC_LIST_INITIAL_COUNT) {
+        if (selectedBundle === 'all' && filtered.length > CC_LIST_INITIAL_COUNT) {
           const remaining = filtered.length - CC_LIST_INITIAL_COUNT;
           fullListActions.hidden = false;
           fullListActions.innerHTML = `<button type="button" class="wood-btn" id="cc-toggle-more-btn">${ccShowAll ? 'Ver menos' : `Ver más (${remaining} restantes)`}</button>`;
@@ -2771,6 +2848,14 @@ document.getElementById('cc-filter-select').addEventListener('change', () => {
   ccShowAll = false;
   renderCommunityCenter();
 });
+
+const ccBundleSelect = document.getElementById('cc-bundle-select');
+if (ccBundleSelect) {
+  ccBundleSelect.addEventListener('change', () => {
+    ccShowAll = false;
+    renderCommunityCenter();
+  });
+}
 
 // =========================================
 // 6. SINCRONIZACIÓN GLOBAL DEL HUD
