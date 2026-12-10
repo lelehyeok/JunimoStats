@@ -174,6 +174,7 @@ function scheduleFarmSync() {
 
 function applySavedFarm(farm) {
   clearSeasonalFeedback();
+  clearDependencyViewer();
   state.farmToken = farm.accessToken;
   state.farmMeta = {
     gameId: farm.gameId || null,
@@ -343,6 +344,7 @@ async function resetToFreeMode() {
   clearTimeout(farmSyncTimer);
   farmSessionVersion += 1;
   clearSeasonalFeedback();
+  clearDependencyViewer();
   let deletedInCloud = false;
   try {
     deletedInCloud = await deleteSavedFarm();

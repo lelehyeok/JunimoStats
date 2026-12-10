@@ -707,6 +707,10 @@ select:focus-visible,
   background: var(--accent-hover);
 }
 
+.btn-mini[hidden] {
+  display: none;
+}
+
 /* =========================================
    PESTAÑA ECONOMÍA: AGREGAR CULTIVOS Y TABLA
    ========================================= */

@@ -118,6 +118,7 @@ saveFileInput.addEventListener('change', (e) => {
       farmSessionVersion += 1;
       state.farmToken = null;
       clearSeasonalFeedback();
+      clearDependencyViewer();
       clearSaveError();
       saveFileName.textContent = `Archivo: ${file.name}`;
       saveFileName.title = file.name;

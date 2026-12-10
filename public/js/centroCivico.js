@@ -63,8 +63,24 @@ function getBundleStats() {
 }
 
 const CC_LIST_INITIAL_COUNT = 6;
+const DEP_EMPTY_MESSAGE = 'Haz clic en "Ver ruta" en cualquier ítem para revisar sus requisitos previos.';
 let ccShowAll = false;
 let selectedCcDepId = null;
+
+function clearDependencyViewer() {
+  selectedCcDepId = null;
+  document.querySelectorAll('li[data-cc-row].is-selected').forEach((li) => {
+    li.classList.remove('is-selected');
+  });
+  const viewer = document.getElementById('dependency-viewer');
+  if (viewer) {
+    viewer.innerHTML = `<p class="dep-empty">${DEP_EMPTY_MESSAGE}</p>`;
+  }
+  const clearBtn = document.getElementById('clear-dep-btn');
+  if (clearBtn) {
+    clearBtn.hidden = true;
+  }
+}
 
 let seasonalFeedbackTimer = null;
 let seasonalRerenderTimer = null;
@@ -427,6 +443,8 @@ function renderCommunityCenter() {
           ? '<p class="dep-empty">Todavía no hay una ruta escrita para este ítem.</p>'
           : `<ol class="dep-steps">${target.deps.map((step) => `<li>${step}</li>`).join('')}</ol>`}
       `;
+      const clearBtn = document.getElementById('clear-dep-btn');
+      if (clearBtn) clearBtn.hidden = false;
       const depPanel = viewer.closest('.inv-panel') || viewer;
       if (typeof depPanel.scrollIntoView === 'function') {
         depPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -446,4 +464,9 @@ if (ccBundleSelect) {
     ccShowAll = false;
     renderCommunityCenter();
   });
+}
+
+const clearDepBtn = document.getElementById('clear-dep-btn');
+if (clearDepBtn) {
+  clearDepBtn.addEventListener('click', clearDependencyViewer);
 }
