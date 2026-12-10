@@ -76,7 +76,8 @@ JunimoStats/
 ├── routes/            # Rutas montadas bajo /api
 ├── scripts/           # Scripts de carga de catálogos (seeds) y textos del Centro Cívico
 ├── data/              # (No incluida en git) Archivos .json del juego para los seeds
-├── public/            # Interfaz web (index.html, estilos, app.js e imágenes)
+├── public/            # Interfaz web (index.html, estilos, imágenes y JS modular)
+│   └── js/            # Módulos del frontend: estado, lectorPartida, apiGranjas, economia, relaciones, centroCivico y app
 ├── .env.example       # Plantilla de variables de entorno
 └── LICENSE            # Licencia ISC
 ```
