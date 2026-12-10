@@ -1,7 +1,3 @@
-// =============================================================================
-// app.js — Punto de entrada, navegación por pestañas, HUD, habilidades y arranque
-// =============================================================================
-
 function setHudLocked(locked) {
   const isLocked = Boolean(locked);
   state.saveLoaded = isLocked;
@@ -13,7 +9,6 @@ function setHudLocked(locked) {
     el.title = lockHint;
   });
 
-  // Bloquea los corazones actuales y el libro "Amistad 101" cuando provienen de una partida cargada.
   const calcCurrentHeartsEl = document.getElementById('calc-current-hearts');
   if (calcCurrentHeartsEl) {
     calcCurrentHeartsEl.disabled = isLocked;
@@ -49,9 +44,6 @@ if (clearSaveBtn) {
   });
 }
 
-// =========================================
-// 1. NAVEGACIÓN POR PESTAÑAS
-// =========================================
 function switchTab(tabId) {
   document.querySelectorAll('.stardew-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabId);
@@ -59,6 +51,7 @@ function switchTab(tabId) {
   document.querySelectorAll('.tab-view').forEach((view) => {
     view.classList.toggle('active', view.id === `view-${tabId}`);
   });
+  // el canvas mide 0px mientras Resumen está oculto; al volver se redibuja
   if (tabId === 'resumen') {
     drawScatterChart();
   }
@@ -71,9 +64,6 @@ document.querySelectorAll('.stardew-tab').forEach((btn) => {
 document.getElementById('goto-cc-btn').addEventListener('click', () => switchTab('centro-civico'));
 document.getElementById('goto-rel-btn').addEventListener('click', () => switchTab('relaciones'));
 
-// Botón "Copiar ruta" de la ayuda para encontrar la partida. Copia al portapapeles la
-// ruta donde Windows guarda las partidas y avisa cuando termina; si el navegador no deja
-// copiar, deja la ruta seleccionada para que se copie con Ctrl+C.
 const copySavePathBtn = document.getElementById('copy-save-path-btn');
 if (copySavePathBtn) {
   copySavePathBtn.addEventListener('click', async () => {
@@ -82,6 +72,7 @@ if (copySavePathBtn) {
       await navigator.clipboard.writeText(pathElement.textContent);
       copySavePathBtn.textContent = '¡Copiada!';
     } catch {
+      // fallback si el navegador bloquea clipboard: deja el texto seleccionado
       const range = document.createRange();
       range.selectNodeContents(pathElement);
       const selection = window.getSelection();
@@ -153,7 +144,7 @@ saveFileInput.addEventListener('change', (e) => {
         isRainingNode?.textContent === 'true' || isLightningNode?.textContent === 'true';
       state.weather = rainyFromSave ? 'rainy' : 'sunny';
       if (weatherSelect) weatherSelect.value = state.weather;
-      // Lee de la partida los aldeanos conocidos, puntos y relación (tolerando entradas incompletas de mods).
+      // amistad del XML; tolera entradas incompletas de NPCs de mods
       const friendshipNode = xml.querySelector('player > friendshipData');
       const friendshipEntries = [];
       if (friendshipNode) {
@@ -172,10 +163,8 @@ saveFileInput.addEventListener('change', (e) => {
       }
       state.metVillagers = friendshipNode ? new Set(friendshipEntries.map(([key]) => key)) : null;
       state.friendship = friendshipNode ? Object.fromEntries(friendshipEntries) : null;
-      // Lee el progreso del Centro Cívico de la partida y marca las casillas vanilla.
       state.communityCenter = parseCommunityCenterSave(xml);
       applyCommunityCenterFromSave();
-      // Importa profesiones, niveles de habilidad e ítems de cofres y nevera.
       const savedSkills = parsePlayerSkillsSave(xml);
       if (savedSkills) {
         state.skills = savedSkills.skills;
@@ -186,9 +175,8 @@ saveFileInput.addEventListener('change', (e) => {
       state.hasFriendshipBook = parseFriendshipBookSave(xml);
       const bookCheckbox = document.getElementById('calc-friendship-book');
       if (bookCheckbox) bookCheckbox.checked = state.hasFriendshipBook;
-      // Limpia los cultivos de ejemplo del modo libre para no mezclarlos con la partida real.
+      // limpia los cultivos de ejemplo del modo libre para no guardarlos en la partida real
       state.activeCropsBySeason = createEmptyActiveCrops();
-      // Guarda metadatos del XML y persiste/actualiza la granja en /api/farms.
       state.farmMeta = {
         gameId: getXmlDirectChild(root, 'uniqueIDForThisGame')?.textContent?.trim() || null,
         farmName: farmNode?.textContent?.trim() || file.name,
@@ -201,6 +189,7 @@ saveFileInput.addEventListener('change', (e) => {
       fillHeartsFromSave();
       syncAllViews();
       saveCurrentFarmToApi({ isImport: true });
+      // limpia el input para poder volver a elegir el mismo archivo
       e.target.value = '';
     } catch {
       showSaveError('Ocurrió un error al procesar el archivo. Asegúrate de elegir una partida válida de Stardew Valley.');
@@ -210,9 +199,6 @@ saveFileInput.addEventListener('change', (e) => {
   reader.readAsText(file);
 });
 
-// =========================================
-// 6. SINCRONIZACIÓN GLOBAL DEL HUD
-// =========================================
 function syncAllViews() {
   document.body.setAttribute('data-season', state.season);
   const label = SEASON_NAMES[state.season];
@@ -393,7 +379,6 @@ function renderSkillDropdowns() {
     `;
   }).join('');
 
-  // Abrir / cerrar combo
   container.querySelectorAll('[data-toggle-skill]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -404,12 +389,11 @@ function renderSkillDropdowns() {
     });
   });
 
-  // Evitar que clics internos cierren el menú
+  // evita que el clic burbujee al cierre global en document
   container.querySelectorAll('.skill-menu').forEach((menu) => {
     menu.addEventListener('click', (e) => e.stopPropagation());
   });
 
-  // Aplicar restricciones de Nivel 5 -> Nivel 10
   container.querySelectorAll('input[type="checkbox"][data-skill]').forEach((cb) => {
     cb.addEventListener('change', () => {
       const { skill, tier, prof } = cb.dataset;
@@ -418,10 +402,10 @@ function renderSkillDropdowns() {
       if (tier === 'lv5') {
         if (cb.checked) {
           current.lv5 = prof;
-          current.lv10 = null; // Cambió de rama: se reinicia Nivel 10
+          current.lv10 = null; // cambió de rama: reinicia lv10
         } else {
           current.lv5 = null;
-          current.lv10 = null; // Sin Nivel 5 no puede quedar Nivel 10
+          current.lv10 = null; // sin lv5 no puede quedar lv10
         }
       } else if (tier === 'lv10') {
         current.lv10 = cb.checked ? prof : null;
@@ -438,7 +422,6 @@ function renderSkillDropdowns() {
   });
 }
 
-// Cerrar menú desplegable al hacer clic fuera o presionar Escape
 document.addEventListener('click', () => {
   if (openSkillKey !== null) {
     openSkillKey = null;
@@ -479,10 +462,8 @@ if (openSaveHelpBtn && closeSaveHelpBtn && saveHelpModal) {
   });
 }
 
-// Inicializar
 renderSkillDropdowns();
-// Espera las tres peticiones por separado (allSettled) para que un fallo en un catálogo
-// muestre su aviso solo en su pestaña sin romper las demás.
+// allSettled en vez de all para que si falla un catálogo sigan cargando los otros dos
 Promise.allSettled([loadCrops(), loadVillagers(), loadBundles()]).then(
   async ([cropsRes, villagersRes]) => {
     if (cropsRes.status === 'rejected') {

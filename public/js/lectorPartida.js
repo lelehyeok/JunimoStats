@@ -1,15 +1,9 @@
-// =============================================================================
-// lectorPartida.js — Validación y lectura del archivo XML de Stardew Valley
-// =============================================================================
-
-// Lectura del progreso del Centro Cívico desde el XML de la partida.
-// Busca un hijo directo por nombre de etiqueta (más rápido y seguro en XML grande).
+// evita querySelector en el XML (~7 MB) y no agarra etiquetas homónimas anidadas
 function getXmlDirectChild(parent, tagName) {
   if (!parent || !parent.children) return null;
   return [...parent.children].find((el) => el.tagName === tagName) || null;
 }
 
-// Extrae las casillas de bundles, las áreas completas y las definiciones <bundleData> de la partida.
 function parseCommunityCenterSave(xml) {
   const root = xml && xml.documentElement;
   if (!root) return null;
@@ -26,7 +20,7 @@ function parseCommunityCenterSave(xml) {
     : null;
   if (!ccLocation) return null;
 
-  // Casillas de cada lote: cada arreglo mide 3 * n ingredientes, solo cuentan las primeras n.
+  // en el XML cada lote trae 3 * n booleanos, pero solo cuentan los primeros n
   const flagsByBundleId = {};
   const bundlesNode = getXmlDirectChild(ccLocation, 'bundles');
   if (bundlesNode) {
@@ -43,7 +37,6 @@ function parseCommunityCenterSave(xml) {
     });
   }
 
-  // Las 6 salas completas en el orden oficial: Pantry, Crafts Room, Fish Tank, Boiler Room, Vault, Bulletin Board.
   const areasComplete = {};
   const areasNode = getXmlDirectChild(ccLocation, 'areasComplete');
   if (areasNode) {
@@ -55,7 +48,7 @@ function parseCommunityCenterSave(xml) {
     });
   }
 
-  // Definición de lotes que trae esta partida (<bundleData> en la raíz del XML).
+  // cada partida guarda sus propias definiciones en <bundleData> (mods como SVE añaden ítems aquí)
   const bundleDataByKey = {};
   const bundleDataById = {};
   const bundleDataNode = getXmlDirectChild(root, 'bundleData');
@@ -92,7 +85,6 @@ function parseCommunityCenterSave(xml) {
   return { flagsByBundleId, bundleDataByKey, bundleDataById, areasComplete, modsDetected: false };
 }
 
-// Compara el <bundleData> de la partida contra el catálogo vanilla de la API para saber si hubo mods o lotes remezclados.
 function detectModdedBundles(ccSave) {
   if (!ccSave || bundlesCatalog.length === 0) return false;
   const ccVanillaBundles = bundlesCatalog.filter((b) => !CC_EXCLUDED_ROOMS.includes(b.room));
@@ -130,7 +122,6 @@ function detectModdedBundles(ccSave) {
   return false;
 }
 
-// Aplica el progreso de la partida a ccItems: lee las casillas en el orden de la partida y descarta ingredientes no vanilla.
 function applyCommunityCenterFromSave() {
   const allRows = getAllCcRows();
   if (allRows.length === 0) return;
@@ -152,7 +143,7 @@ function applyCommunityCenterFromSave() {
     const flags = state.communityCenter.flagsByBundleId[bundleId];
     if (!Array.isArray(flags)) return;
 
-    // Lotes de la Bóveda: solo la primera casilla indica si ya se pagó.
+    // en Vault solo flags[0] indica si ya se pagó el lote
     if (rows.length === 1 && rows[0].isGold) {
       rows[0].done = Boolean(flags[0]);
       rows[0].lockedFromSave = rows[0].done;
@@ -161,8 +152,7 @@ function applyCommunityCenterFromSave() {
 
     const saveDef = state.communityCenter.bundleDataById[bundleId];
     if (saveDef && saveDef.ingredients.length > 0) {
-      // Se leen solo las primeras n casillas en el orden de <bundleData> y se agrupan por itemId
-      // en cola para conservar el orden cuando un ítem se repite (como la madera en Construcción).
+      // cola por itemId (shift) para ignorar ítems de mods y respetar repetidos (388 en Crafts Room/17)
       const queueByItemId = new Map();
       saveDef.ingredients.forEach((ing, idx) => {
         if (!queueByItemId.has(ing.itemId)) queueByItemId.set(ing.itemId, []);
@@ -191,7 +181,6 @@ function getXmlXsiAttr(el, localName) {
   );
 }
 
-// Lee profesiones (0-29 -> slugs de SKILLS_TREE) y los 5 niveles de habilidad del jugador.
 function parsePlayerSkillsSave(xml) {
   const playerNode = getXmlDirectChild(xml && xml.documentElement, 'player');
   if (!playerNode) return null;
@@ -228,7 +217,7 @@ function parsePlayerSkillsSave(xml) {
   return { skills, skillLevels };
 }
 
-// Detecta si el jugador ya leyó el libro "Amistad 101" (Book_Friendship en player > stats > Values).
+// "Amistad 101" viene como Book_Friendship (> 0) en player > stats > Values
 function parseFriendshipBookSave(xml) {
   const playerNode = getXmlDirectChild(xml && xml.documentElement, 'player');
   const statsNode = getXmlDirectChild(playerNode, 'stats');
@@ -243,8 +232,6 @@ function parseFriendshipBookSave(xml) {
   });
 }
 
-// Suma los objetos vanilla de todos los cofres del jugador y la nevera de FarmHouse,
-// agrupados por itemId + calidad (ignora herramientas, ropa, muebles y objetos de mods).
 function parseAvailableItemsSave(xml) {
   const root = xml && xml.documentElement;
   if (!root) return [];
@@ -256,10 +243,10 @@ function parseAvailableItemsSave(xml) {
       if (item.tagName !== 'Item') return;
       if (getXmlXsiAttr(item, 'nil') === 'true') return;
       const xsiType = getXmlXsiAttr(item, 'type');
-      // En Stardew, vinos, mermeladas y flores son ColoredObject; el resto de objetos, Object.
+      // vinos, mermeladas y flores vienen como ColoredObject; el resto como Object (descarta herramientas/muebles)
       if (xsiType !== 'Object' && xsiType !== 'ColoredObject') return;
       const itemId = getXmlDirectChild(item, 'itemId')?.textContent?.trim();
-      // Los objetos de mods llevan prefijo con punto (ej. Author.Mod_Item); se ignoran.
+      // los ítems de mods llevan prefijo con punto (ej. Author.Mod_Item)
       if (!itemId || itemId.includes('.')) return;
       const rawStack = Number(getXmlDirectChild(item, 'stack')?.textContent);
       const stack = Number.isFinite(rawStack) && rawStack >= 1 ? Math.floor(rawStack) : 1;
@@ -275,14 +262,14 @@ function parseAvailableItemsSave(xml) {
     });
   };
 
-  // Cofres colocados por el jugador en cualquier mapa o edificio (normales, grandes, mini-neveras).
+  // solo cofres del jugador (playerChest=true), no cofres del mapa o minas
   xml.querySelectorAll('Object').forEach((obj) => {
     if (getXmlXsiAttr(obj, 'type') !== 'Chest') return;
     if (getXmlDirectChild(obj, 'playerChest')?.textContent !== 'true') return;
     collectFromItemsNode(getXmlDirectChild(obj, 'items'));
   });
 
-  // Nevera fija de la casa (hijo directo <fridge> de FarmHouse, no el booleano de los cofres).
+  // <fridge> directo de FarmHouse; los cofres también tienen un booleano <fridge>
   const locationsNode = getXmlDirectChild(root, 'locations');
   if (locationsNode) {
     const farmHouse = [...locationsNode.children].find(
@@ -298,8 +285,6 @@ function parseAvailableItemsSave(xml) {
   return [...aggregated.values()];
 }
 
-// Llena el buscador inverso de regalos (state.chestItems) con los regalos amados del catálogo
-// que aparecieron en los cofres o nevera de la partida cargada.
 function syncChestGiftTagsFromSave() {
   if (!Array.isArray(state.availableItems) || villagers.length === 0) return;
   const lovedNameById = new Map();
@@ -318,6 +303,7 @@ function syncChestGiftTagsFromSave() {
 }
 
 const MAX_SAVE_SIZE_BYTES = 50 * 1024 * 1024;
+// las partidas de Stardew no tienen extensión (ej. Frijolito_392261765), por eso se rechazan extensiones conocidas
 const DISALLOWED_SAVE_EXTS = new Set([
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico',
   'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
@@ -369,6 +355,7 @@ function parseAndValidateStardewSaveXml(rawText) {
   if (typeof rawText !== 'string') {
     return { error: 'No se pudo leer el contenido del archivo.' };
   }
+  // por si el XML trae BOM al inicio; \u0000 descarta binarios sin extensión
   const cleanText = rawText.replace(/^\uFEFF/, '').trim();
   if (!cleanText || cleanText.includes('\u0000') || !cleanText.startsWith('<')) {
     return { error: 'Archivo no válido: solo se permiten archivos de partida de Stardew Valley.' };

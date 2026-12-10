@@ -1,10 +1,9 @@
 import crypto from 'node:crypto';
 import Farm from '../models/Farm.js';
 
-// Token hexadecimal de 48 caracteres (24 bytes aleatorios).
 const ACCESS_TOKEN_PATTERN = /^[a-f0-9]{48}$/;
 
-// Lista blanca de campos que el cliente puede enviar. Impide inyectar ownerId o cambiar accessToken.
+// lista blanca: bloquea que el cliente inyecte ownerId o cambie accessToken
 const ALLOWED_FIELDS = [
   'gameId',
   'farmName',
@@ -39,7 +38,6 @@ function pickFarmFields(body) {
   return data;
 }
 
-// POST /api/farms -> crea una granja nueva y devuelve el documento con su accessToken
 export async function createFarm(req, res) {
   try {
     const data = pickFarmFields(req.body);
@@ -51,6 +49,7 @@ export async function createFarm(req, res) {
     const farm = new Farm({ ...data, ownerId: null, accessToken });
     await farm.validate();
     const saved = await farm.save();
+    // save() devuelve el doc completo; se quitan _id y ownerId para igualar GET y PUT
     const { _id, ownerId, ...publicFarm } = saved.toObject();
 
     res.status(201).json(publicFarm);
@@ -64,7 +63,6 @@ export async function createFarm(req, res) {
   }
 }
 
-// GET /api/farms/:accessToken -> obtiene una granja por su token secreto
 export async function getFarmByToken(req, res) {
   try {
     const { accessToken } = req.params;
@@ -86,7 +84,6 @@ export async function getFarmByToken(req, res) {
   }
 }
 
-// PUT /api/farms/:accessToken -> actualiza la granja (re-importacion o cambios en simulaciones)
 export async function updateFarmByToken(req, res) {
   try {
     const { accessToken } = req.params;
@@ -102,6 +99,7 @@ export async function updateFarmByToken(req, res) {
     const updated = await Farm.findOneAndUpdate(
       { accessToken },
       { $set: updates },
+      // findOneAndUpdate no corre validadores del esquema por defecto
       { returnDocument: 'after', runValidators: true }
     )
       .select('-_id -ownerId')
@@ -122,7 +120,6 @@ export async function updateFarmByToken(req, res) {
   }
 }
 
-// DELETE /api/farms/:accessToken -> elimina una granja guardada
 export async function deleteFarmByToken(req, res) {
   try {
     const { accessToken } = req.params;

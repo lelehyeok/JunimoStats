@@ -1,10 +1,3 @@
-// =============================================================================
-// estado.js — Estado global, catálogos de la API, referencias al HUD y utilidades
-// =============================================================================
-
-// =========================================
-// DATOS BASE DE STARDEW VALLEY (PROVISIONALES FRONTEND)
-// =========================================
 const SEASON_NAMES = {
   spring: 'Primavera',
   summer: 'Verano',
@@ -12,14 +5,10 @@ const SEASON_NAMES = {
   winter: 'Invierno'
 };
 
-// =========================================
-// CATÁLOGO DE CULTIVOS
-// Los cultivos vienen de la API (/api/crops) en vez de estar escritos a mano.
-// =========================================
-// Lista donde se guardan los cultivos que llegan de la API.
 let cropsCatalog = [];
 let cropsLoadFailed = false;
 
+// en assets/img 39 cultivos llevan prefijo "36px-" y solo estos 4 no
 const CROP_ICON_FILES_NO_PREFIX = new Set(['Cactus_Fruit', 'Corn', 'Grape', 'Radish']);
 
 function getCropIconUrl(crop) {
@@ -34,7 +23,6 @@ function getVillagerIconUrl(villager) {
   return `assets/img/${villager.key}_Icon.png`;
 }
 
-// Traduce un cultivo de la API a la forma que usa el resto del código (el -1 de rebrote pasa a 0).
 function adaptCrop(apiCrop) {
   const typeByCategory = { '-75': 'veg', '-79': 'fruit', '-80': 'flower' };
   return {
@@ -45,20 +33,18 @@ function adaptCrop(apiCrop) {
     seedCost: apiCrop.seedPrice,
     sellPrice: apiCrop.basePrice,
     growDays: apiCrop.growthDays,
-    regrow: apiCrop.regrowDays > 0 ? apiCrop.regrowDays : 0, // la API usa -1 para una sola cosecha
+    regrow: apiCrop.regrowDays > 0 ? apiCrop.regrowDays : 0, // -1 en la API = una sola cosecha
     yieldPerHarvest: apiCrop.harvestMinStack,
     type: typeByCategory[apiCrop.harvestCategory] || 'other',
     seasons: apiCrop.seasons
   };
 }
 
-// Pide los cultivos a la API una sola vez y se queda con los que se compran con oro.
 async function loadCrops() {
   const response = await fetch('/api/crops');
   if (!response.ok) throw new Error(`La API respondió ${response.status}`);
   const apiCrops = await response.json();
-  // Solo los que se compran con oro: la simulación trata de invertir oro en semillas.
-  // Ordena los cultivos alfabéticamente por su nombre en español.
+  // descarta los 13 cultivos con seedPrice null (trueque o sin tienda)
   cropsCatalog = apiCrops
     .filter((c) => c.seedPrice !== null)
     .map(adaptCrop)
@@ -66,35 +52,29 @@ async function loadCrops() {
   cropsLoadFailed = false;
 }
 
-// Devuelve los cultivos de una estación.
 function getSeasonCrops(season) {
   return cropsCatalog.filter((c) => c.seasons.includes(season));
 }
 
-// Lista de aldeanos que llega de la API (/api/villagers). Cada regalo trae su ID
-// y su nombre en español.
 let villagers = [];
 let villagersLoadFailed = false;
 
-// Los 5 regalos que casi todos aman; se excluyen de la red de gustos compartidos
-// porque conectarían a todos con todos.
+// 5 amores universales (74, 446, 797, 373, 279): fuera de la red para no conectar a todos con todos
 const UNIVERSAL_LOVE_IDS = new Set(['74', '446', '797', '373', '279']);
 
-// Traduce un aldeano de la API a la forma que usa el resto del código.
 function adaptVillager(apiVillager) {
   return {
     key: apiVillager.key,
     name: apiVillager.name.es,
     birthday: apiVillager.birthday,
     socialTab: apiVillager.socialTab,
-    canBeRomanced: apiVillager.canBeRomanced, // Se usa para el máximo de corazones
+    canBeRomanced: apiVillager.canBeRomanced,
     loves: apiVillager.loves.map((gift) => ({ itemId: gift.itemId, name: gift.name.es }))
   };
 }
 
-// Pide los aldeanos a la API (ya vienen ordenados por nombre).
 async function loadVillagers() {
-  const response = await fetch('/api/villagers'); // la API ya los manda ordenados por nombre
+  const response = await fetch('/api/villagers'); // /api/villagers ya ordena con collation 'es'
   if (!response.ok) throw new Error(`La API respondió ${response.status}`);
   const apiVillagers = await response.json();
   villagers = apiVillagers.map(adaptVillager);
@@ -102,20 +82,19 @@ async function loadVillagers() {
   if (state.availableItems !== null) syncChestGiftTagsFromSave();
 }
 
-// Devuelve los aldeanos que se muestran: los que el juego muestra siempre y los que
-// ya conoces según la partida cargada. Sin partida cargada se muestran todos.
+// sin partida muestra los 34; con partida solo AlwaysShown (4) y los de friendshipData
 function getVisibleVillagers() {
   return villagers.filter(
     (v) => state.metVillagers === null || v.socialTab === 'AlwaysShown' || state.metVillagers.has(v.key)
   );
 }
 
-// Pasa el texto a minúsculas y sin acentos, para que "cafe" encuentre "Café".
+// quita tildes (NFD + rango diacrítico) para que "cafe" empate con "Café"
 function normalizeText(text) {
   return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
-// Combobox visual con íconos pixel-art sincronizado con el <select> real (cultivos y aldeanos).
+// <select> nativo no muestra <img> en <option>; se envuelve con menú propio sincronizado
 const iconSelectRegistry = new WeakMap();
 let iconSelectGlobalListenersAttached = false;
 
@@ -217,7 +196,7 @@ function initIconSelect(selectEl) {
     }
   });
 
-  // Permite que hacer clic en el <label for="..."> abra o enfoque el combobox visual.
+  // el <select> oculto no recibe foco, así que el <label> delega al botón
   if (selectEl.id && typeof document.querySelector === 'function') {
     const labelEl = document.querySelector(`label[for="${selectEl.id}"]`);
     if (labelEl) {
@@ -302,8 +281,6 @@ function refreshIconSelect(selectEl) {
   });
 }
 
-// Llena con los aldeanos visibles el selector de la calculadora de corazones y el
-// de la red de gustos compartidos.
 function populateVillagerSelect() {
   ['calc-villager', 'shared-villager-select'].forEach((id) => {
     const select = document.getElementById(id);
@@ -313,7 +290,7 @@ function populateVillagerSelect() {
       <option value="${v.key}" data-icon="${getVillagerIconUrl(v)}">${v.name} (Cumple: ${SEASON_NAMES[v.birthday.season]} ${v.birthday.day})</option>
     `).join('');
     if ([...select.options].some((option) => option.value === previous)) {
-      select.value = previous; // conserva la elección si el aldeano sigue en la lista
+      select.value = previous;
     }
     refreshIconSelect(select);
   });
@@ -321,7 +298,6 @@ function populateVillagerSelect() {
 
 let validGiftNameByNorm = new Map();
 
-// Llena la lista de sugerencias del buscador de regalos con los nombres oficiales.
 function populateGiftOptions() {
   const names = [...new Set(villagers.flatMap((v) => v.loves.map((gift) => gift.name)))]
     .sort((a, b) => a.localeCompare(b, 'es'));
@@ -330,28 +306,21 @@ function populateGiftOptions() {
     names.map((name) => `<option value="${name}"></option>`).join('');
 }
 
-// El Centro Cívico se llena con los lotes de la API (/api/bundles) en vez de la lista escrita a mano.
-// Lista de lotes tal como llegan de la API, y su versión aplanada (una fila por ítem) para los renders.
 let bundlesCatalog = [];
 let ccItems = [];
 let missingBundleItems = [];
 let bundlesLoadFailed = false;
 
-// El lote secreto del MercaJoja abandonado ("El extraviado") se desbloquea después de
-// completar el Centro Cívico: se deja fuera para que el 100% corresponda a las 6 salas principales.
+// El extraviado (MercaJoja abandonado) queda fuera para que el 100% sean solo las 6 salas
 const CC_EXCLUDED_ROOMS = ['Abandoned Joja Mart'];
 
-// Orden de los 6 booleanos de areasComplete en el XML de la partida.
+// orden de los 6 booleanos de areasComplete en el XML
 const CC_AREA_ROOMS = ['Pantry', 'Crafts Room', 'Fish Tank', 'Boiler Room', 'Vault', 'Bulletin Board'];
 
-// Calidad mínima que pide el lote (mismos códigos que el XML: 1 plata, 2 oro, 4 iridio).
+// códigos de calidad del XML (0 normal no lleva etiqueta)
 const QUALITY_LABELS = { 1: 'plata', 2: 'oro', 4: 'iridio' };
 
-// El nombre de sala, la recompensa desbloqueable, las notas y las rutas ya llegan
-// desde /api/bundles (mezcladas en el seed desde scripts/bundleEditorial.js).
-// Aplana los lotes de la API a una fila por ítem, con la forma que ya usan los renders.
-// La clave de cada fila es "bundleId:posición" (no el itemId, porque hay ids repetidos,
-// como la madera en Construcción). Cada lote de la Bóveda es una sola fila marcada de oro.
+// aplana a 1 fila por ítem con id "bundleId:índice" (Crafts Room/17 repite 388); Vault va en 1 fila de oro
 function adaptBundleList(bundlesList) {
   const rows = [];
   bundlesList.forEach((bundle) => {
@@ -365,9 +334,9 @@ function adaptBundleList(bundlesList) {
       roomName: bundle.roomName?.es || bundle.room,
       roomReward: bundle.roomReward?.es || bundle.room,
       reward: rewardName,
-      minRequired: bundle.minRequired, // null = hay que entregar todos
-      done: false, // empieza sin marcar; al cargar una partida se rellena con su progreso
-      lockedFromSave: false // true cuando ya venía entregado en el XML de la partida
+      minRequired: bundle.minRequired, // null = entregar todos
+      done: false,
+      lockedFromSave: false // true si ya venía entregado en el XML
     };
 
     if (bundle.goldCost !== null) {
@@ -417,8 +386,7 @@ function getAllCcRows() {
   return [...ccItems, ...missingBundleItems];
 }
 
-// Pide los lotes a la API. Si falla, no tumba el resto del arranque: marca el error
-// y la pestaña Centro Cívico muestra su propio aviso.
+// captura el error aquí para marcar bundlesLoadFailed sin frenar el resto
 async function loadBundles() {
   try {
     const response = await fetch('/api/bundles');
@@ -436,9 +404,7 @@ async function loadBundles() {
   }
 }
 
-// Importa profesiones, niveles de habilidad e ítems de cofres y nevera desde el XML.
-// Profesiones de la partida: bloques de 6 por habilidad (0-5 agricultura, 6-11 pesca,
-// 12-17 recolección, 18-23 minería, 24-29 combate).
+// IDs de player > professions en el XML: bloques de 6 por habilidad (0-29)
 const PROFESSION_BY_ID = {
   0: { skill: 'farming', tier: 'lv5', id: 'rancher' },
   1: { skill: 'farming', tier: 'lv5', id: 'tiller' },
@@ -472,7 +438,6 @@ const PROFESSION_BY_ID = {
   29: { skill: 'combat', tier: 'lv10', id: 'desperado' }
 };
 
-// Mapa inverso slug -> { skill, tier } construido desde PROFESSION_BY_ID para restaurar state.skills.
 const PROFESSION_META_BY_SLUG = Object.fromEntries(
   Object.values(PROFESSION_BY_ID).map((p) => [p.id, { skill: p.skill, tier: p.tier }])
 );
@@ -584,7 +549,6 @@ const SKILLS_TREE = [
     ]
   }
 ];
-// Cultivos de ejemplo para el modo libre (IDs reales de semilla de la API).
 function createDefaultActiveCrops() {
   return {
     spring: [
@@ -609,9 +573,6 @@ function createEmptyActiveCrops() {
   return { spring: [], summer: [], fall: [], winter: [] };
 }
 
-// =========================================
-// ESTADO DE LA APLICACIÓN
-// =========================================
 const state = {
   season: 'spring',
   day: 1,
@@ -627,33 +588,26 @@ const state = {
     combat: { lv5: null, lv10: null }
   },
 
-  // Niveles de habilidad (0-10) leídos de la partida (null = no hay partida cargada).
+  // niveles 0-10 del XML; null = sin partida
   skillLevels: null,
-  // Objetos vanilla en cofres y nevera agrupados por { itemId, quality, quantity } (null = sin partida).
+  // cofres y nevera ({ itemId, quality, quantity }); null = sin partida
   availableItems: null,
 
-  // En modo libre inicia con ejemplos; al cargar una partida XML arranca vacío para simular desde hoy.
+  // en modo libre usa ejemplos; al importar XML se vacía para simular desde hoy
   activeCropsBySeason: createDefaultActiveCrops(),
   chestItems: ['Café', 'Amatista', 'Queso de cabra'],
-  // Claves de los aldeanos que la partida cargada dice que ya conoces
-  // (null = no hay partida cargada, no se filtra nada).
+  // Set de claves conocidas del XML; null = sin filtro
   metVillagers: null,
-  // Puntos y relación (Friendly, Dating, Married) de cada aldeano según la partida
-  // cargada, ej. { Abigail: { points: 2749, status: 'Dating' } }. null = no hay partida.
+  // { Abigail: { points, status } } del XML; null = sin partida
   friendship: null,
-  // true si el jugador ya leyó el libro "Amistad 101" (+10% puntos de amistad).
+  // libro "Amistad 101" (+10% pts)
   hasFriendshipBook: false,
-  // Progreso del Centro Cívico leído de la partida cargada (null = no hay partida).
   communityCenter: null,
-  // Token y metadatos de la granja sincronizada con /api/farms.
   farmToken: null,
   saveLoaded: false,
   farmMeta: { gameId: null, farmName: '', playerName: '', gameVersion: null, year: 1 }
 };
 
-// =========================================
-// ELEMENTOS DEL DOM
-// =========================================
 const seasonSelect = document.getElementById('season-select');
 const dayInput = document.getElementById('day-input');
 const weatherSelect = document.getElementById('weather-select');
@@ -678,6 +632,7 @@ function escapeHtml(text) {
 function blockNonIntegerKeys(input) {
   if (!input) return;
   input.addEventListener('keydown', (e) => {
+    // input[type=number] acepta notación científica (e/E) y signos por defecto
     if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
       e.preventDefault();
     }
@@ -699,9 +654,6 @@ function clampIntegerInput(input, min, max, fallback, { allowEmpty = false } = {
   return clamped;
 }
 
-// =========================================
-// 2. CARGA DE ARCHIVO DE PARTIDA (XML STARDEW)
-// =========================================
 const saveFileInput = document.getElementById('save-file-input');
 const saveFileName = document.getElementById('save-file-name');
 const saveFileError = document.getElementById('save-file-error');

@@ -8,16 +8,15 @@ import Crop from '../models/Crop.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
 
-// Tiendas donde la semilla se compra con oro, en orden de prioridad.
-// Se dejan fuera Joja, el Mercado Nocturno y el Festival del Desierto.
+// orden de prioridad de tiendas con oro; fuera Joja, Mercado Nocturno y Festival del Desierto
 const GOLD_SHOPS = ['SeedShop', 'Sandy', 'Festival_EggFestival_Pierre', 'Traveler'];
 
-// En Objects.json el nombre viene como referencia: "[LocalizedText Strings\Objects:Parsnip_Name]"
+// en Objects.json DisplayName viene como "[LocalizedText Strings\Objects:Parsnip_Name]"
 const OBJECT_NAME_TOKEN = /^\[LocalizedText Strings\\Objects:(.+)\]$/;
 
 async function readJson(fileName) {
   const raw = await fs.readFile(path.join(DATA_DIR, fileName), 'utf8');
-  return JSON.parse(raw.replace(/^\uFEFF/, '')); // quita el BOM si lo trae
+  return JSON.parse(raw.replace(/^\uFEFF/, '')); // por si el json trae BOM al inicio
 }
 
 function localizedName(obj, esStrings) {
@@ -25,12 +24,7 @@ function localizedName(obj, esStrings) {
   return { en: obj.Name, es: (key && esStrings[key]) || obj.Name };
 }
 
-/**
- * Busca la semilla en las tiendas de oro. Si la entrada trae Price >= 0 se usa ese
- * precio; si trae -1, el juego cobra el precio de venta por defecto del objeto,
- * que es el doble de su Price en Objects.json.
- * Las entradas con TradeItemId son trueque y no cuentan.
- */
+// Price -1 en Shops.json = el doble del Price de Objects.json; TradeItemId es trueque
 function findSeedPrice(seedId, seedObj, shopsJson) {
   for (const shopId of GOLD_SHOPS) {
     const items = shopsJson[shopId]?.Items ?? [];
@@ -40,15 +34,11 @@ function findSeedPrice(seedId, seedObj, shopsJson) {
     if (!entry) continue;
 
     const price = entry.Price >= 0 ? entry.Price : seedObj.Price * 2;
-    if (price > 0) return { seedPrice: price, seedSource: shopId };
+    if (price > 0) return { seedPrice: price, seedSource: shopId }; // fresa y cactus traen Price 0 en Objects.json
   }
   return { seedPrice: null, seedSource: null };
 }
 
-/**
- * Cruza los cuatro archivos y devuelve los documentos listos para insertar.
- * Es una funcion pura: no toca la base de datos.
- */
 export function buildCrops(cropsJson, objectsJson, esStrings, shopsJson) {
   const docs = [];
   const problems = [];
@@ -62,7 +52,7 @@ export function buildCrops(cropsJson, objectsJson, esStrings, shopsJson) {
       continue;
     }
 
-    // En algunos cultivos (como el cafe) Max < Min: el juego usa el minimo.
+    // cafe (433, 4/1) y grosella (493, 2/1) tienen Max < Min, el juego usa el minimo
     const harvestMinStack = crop.HarvestMinStack;
     const harvestMaxStack = Math.max(crop.HarvestMinStack, crop.HarvestMaxStack);
 
@@ -103,7 +93,6 @@ async function main() {
   problems.forEach((p) => console.warn(`Aviso: ${p}`));
   console.log(`Cultivos construidos: ${docs.length} de ${Object.keys(cropsJson).length}`);
 
-  // Valida cada documento contra el esquema (no necesita conexion)
   let invalidCount = 0;
   for (const doc of docs) {
     try {
@@ -126,9 +115,9 @@ async function main() {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('Falta MONGODB_URI en el archivo .env');
 
-  await mongoose.connect(uri, { dbName: 'junimostats' }); // mismo dbName que server.js
+  await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
-    await Crop.deleteMany({}); // el seed es la fuente de verdad: se recarga completo
+    await Crop.deleteMany({}); // recarga completa: lo editado a mano en Atlas se pierde
     const inserted = await Crop.insertMany(docs);
     console.log(`Insertados ${inserted.length} cultivos en "${Crop.collection.name}".`);
   } finally {
@@ -136,7 +125,7 @@ async function main() {
   }
 }
 
-// Ejecuta main() solo cuando corres `node scripts/seedCrops.js`, no al importarlo.
+// corre main() solo si se ejecuta directo, no al importar buildCrops
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch((err) => {
     console.error(err);

@@ -1,9 +1,3 @@
-// =============================================================================
-// centroCivico.js — Progreso del Centro Cívico, filtros, cofres y ruta crítica
-// =============================================================================
-
-// Revisa si el jugador ya tiene el ítem (con la calidad mínima) en sus cofres/nevera,
-// o suficiente oro en Fondos para los lotes de la Bóveda.
 function getChestStockForCcItem(item) {
   if (!item || item.done) return null;
   if (item.isGold && item.goldCost !== null) {
@@ -35,18 +29,15 @@ function renderCcStockBadge(item, isBundleComplete = false) {
   return `<span class="cc-stock-badge ${cls}">${stock.label}</span>`;
 }
 
-// Un ítem se muestra en una estación si la incluye o si no tiene estación (cualquiera).
 function ccMatchesSeason(item) {
   return item.seasons.length === 0 || item.seasons.includes(state.season);
 }
 
-// Texto de estaciones de un ítem para la lista completa.
 function ccSeasonLabel(item) {
   if (item.seasons.length === 0 || item.seasons.length === 4) return 'Cualquier estación';
   return item.seasons.map((s) => SEASON_NAMES[s]).join('/');
 }
 
-// Progreso por lote: un lote queda completo con minRequired ítems hechos (o todos si es null).
 function getBundleStats() {
   const stats = new Map();
   ccItems.forEach((item) => {
@@ -75,9 +66,6 @@ const CC_LIST_INITIAL_COUNT = 6;
 let ccShowAll = false;
 let selectedCcDepId = null;
 
-// =========================================
-// 5. CENTRO COMUNITARIO
-// =========================================
 let seasonalFeedbackTimer = null;
 let seasonalRerenderTimer = null;
 
@@ -109,6 +97,7 @@ function showSeasonalFeedback(message, { undoItem = null, isUndo = false } = {})
     const undoBtn = document.getElementById('seasonal-undo-btn');
     if (undoBtn) {
       undoBtn.addEventListener('click', () => {
+        // espera 380ms para mostrar "¡Obtenido!" antes de quitar la fila
         clearTimeout(seasonalRerenderTimer);
         seasonalRerenderTimer = null;
         undoItem.done = false;
@@ -127,7 +116,6 @@ function showSeasonalFeedback(message, { undoItem = null, isUndo = false } = {})
 
 let lastCcBundleSelectKey = '';
 
-// Llena el selector de filtro por lote agrupado por sala (incluye "El extraviado" solo al 100%).
 function syncCcBundleSelect(unlockedMissing) {
   const bundleSelect = document.getElementById('cc-bundle-select');
   if (!bundleSelect) return;
@@ -146,6 +134,7 @@ function syncCcBundleSelect(unlockedMissing) {
     byRoom.get(item.room).bundles.push({ id: String(item.bundleId), name: item.bundle });
   });
 
+  // evita reconstruir el <select> si los lotes visibles no cambiaron
   const cacheKey = `${unlockedMissing ? '1' : '0'}:${[...seenBundles].join(',')}`;
   if (cacheKey === lastCcBundleSelectKey) return;
   lastCcBundleSelectKey = cacheKey;
@@ -177,7 +166,6 @@ function renderCommunityCenter() {
   const filterSelect = document.getElementById('cc-filter-select');
   const bundleSelect = document.getElementById('cc-bundle-select');
 
-  // Sin lotes (API caída o aún cargando): avisos en vez de mostrar números inventados.
   if (ccItems.length === 0) {
     const message = bundlesLoadFailed
       ? 'No se pudieron cargar los lotes del Centro Cívico. Revisa que el servidor esté funcionando.'
@@ -195,12 +183,11 @@ function renderCommunityCenter() {
     return;
   }
 
-  // Progreso global: lotes completos (respetando minRequired) sobre el total de lotes.
   const bundleStats = getBundleStats();
   const totalBundles = bundleStats.size;
   const completeBundles = [...bundleStats.values()].filter((s) => s.complete).length;
   const pct = Math.round((completeBundles / totalBundles) * 100);
-  // "El extraviado" (Cine) solo se desbloquea al alcanzar el 100% del Centro Cívico.
+  // El extraviado (MercaJoja abandonado) solo aparece al 100% de las 6 salas
   const unlockedMissing = missingBundleItems.length > 0 && completeBundles === totalBundles;
   const missingRequired = unlockedMissing
     ? (missingBundleItems[0].minRequired || missingBundleItems.length)
@@ -214,8 +201,7 @@ function renderCommunityCenter() {
   if (kpiSub) kpiSub.textContent = `${completeBundles} de ${totalBundles} lotes completos`;
   if (globalBadge) globalBadge.textContent = `${pct}% Completado`;
 
-  // Lista rápida estacional en Resumen: ítems pendientes que solo se consiguen en esta
-  // estación (los de "cualquier estación" no corren peligro) y cuyo lote sigue incompleto.
+  // excluye ítems de cualquier estación (length 0 o 4) porque no corren peligro de pasar
   if (summaryList) {
     const seasonalItems = ccItems.filter((i) =>
       !i.done &&
@@ -238,9 +224,7 @@ function renderCommunityCenter() {
   `).join('');
   }
 
-  // Barras por recompensa desbloqueable de cada sala (en el orden oficial de areasComplete).
   if (rewardsGrid) {
-    // Aviso discreto si el <bundleData> de la partida difiere del vanilla.
     if (rewardsGrid.parentElement) {
       let notice = document.getElementById('cc-mods-notice');
       if (state.communityCenter?.modsDetected) {
@@ -269,7 +253,6 @@ function renderCommunityCenter() {
       if (s.complete) rooms[s.room].done += 1;
     });
 
-    // Cada tarjeta muestra la recompensa desbloqueable y el nombre de la sala desde la API.
     const cards = Object.entries(rooms)
       .filter(([, stats]) => stats.total > 0)
       .map(([, stats]) => {
@@ -288,7 +271,6 @@ function renderCommunityCenter() {
     `;
       });
 
-    // Al completar el 100% del Centro Cívico aparece la 7.ª tarjeta: Cine (MercaJoja abandonado).
     if (unlockedMissing) {
       const shownDone = Math.min(missingDoneCount, missingRequired);
       const mPct = Math.round((shownDone / missingRequired) * 100);
@@ -311,7 +293,6 @@ function renderCommunityCenter() {
 
   syncCcBundleSelect(unlockedMissing);
 
-  // Lista completa filtrable por lote y estación/estado (acortada con botón "Ver más" / "Ver menos")
   if (fullList) {
     const filter = filterSelect ? filterSelect.value : 'all';
     const selectedBundle = bundleSelect ? bundleSelect.value : 'all';
@@ -342,8 +323,7 @@ function renderCommunityCenter() {
     } else {
       const showAllForSelection = ccShowAll || selectedBundle !== 'all';
       const visibleItems = showAllForSelection ? filtered : filtered.slice(0, CC_LIST_INITIAL_COUNT);
-      // Bloquea las casillas de ítems que ya venían entregados en la partida cargada;
-      // los ítems pendientes que marques a mano siguen pudiendo desmarcarse.
+      // solo bloquea ítems ya entregados en el XML; los marcados a mano se pueden desmarcar
       fullList.innerHTML = visibleItems.map((item) => {
         const isLocked = state.saveLoaded && item.lockedFromSave;
         const isBundleDone = isItemBundleDone(item);
@@ -418,6 +398,7 @@ function renderCommunityCenter() {
           }
         }
 
+        // espera 380ms para mostrar "¡Obtenido!" antes de quitar la fila
         clearTimeout(seasonalRerenderTimer);
         seasonalRerenderTimer = setTimeout(() => {
           seasonalRerenderTimer = null;

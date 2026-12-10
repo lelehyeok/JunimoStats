@@ -9,11 +9,11 @@ import { ROOM_EDITORIAL, GOLD_BUNDLE_EDITORIAL, ITEM_EDITORIAL } from './bundleE
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
 
-// Los nombres vienen como referencia: "[LocalizedText Strings\Objects:Parsnip_Name]"
+// DisplayName viene como "[LocalizedText Strings\Objects:Parsnip_Name]" o "...\BigCraftables:LightningRod_Name]"
 const OBJECT_NAME_TOKEN = /^\[LocalizedText Strings\\Objects:(.+)\]$/;
 const BIG_CRAFTABLE_NAME_TOKEN = /^\[LocalizedText Strings\\BigCraftables:(.+)\]$/;
 
-// Los cuatro lotes de recoleccion de la Sala de Manualidades dependen de la estacion.
+// los recolectables no traen estacion en Objects.json, se asigna segun el lote
 const FORAGING_SEASON = {
   'Spring Foraging': 'spring',
   'Summer Foraging': 'summer',
@@ -23,7 +23,7 @@ const FORAGING_SEASON = {
 
 async function readJson(fileName) {
   const raw = await fs.readFile(path.join(DATA_DIR, fileName), 'utf8');
-  return JSON.parse(raw.replace(/^\uFEFF/, '')); // quita el BOM si lo trae
+  return JSON.parse(raw.replace(/^\uFEFF/, '')); // por si el json trae BOM al inicio
 }
 
 function localizedName(obj, token, esStrings) {
@@ -31,7 +31,7 @@ function localizedName(obj, token, esStrings) {
   return { en: obj.Name, es: (key && esStrings[key]) || obj.Name };
 }
 
-// Estaciones de cada pez (campo 6 de Fish.json). Las entradas "trap" (cangrejeras) no tienen.
+// campo 6 de Fish.json trae estaciones; en las 10 filas "trap" el campo 6 es tamano maximo
 function buildFishSeasons(fishJson) {
   const map = new Map();
   for (const [id, row] of Object.entries(fishJson)) {
@@ -42,7 +42,6 @@ function buildFishSeasons(fishJson) {
   return map;
 }
 
-// Estaciones de cada producto de cultivo (une las de todos los cultivos que lo dan).
 function buildCropSeasons(cropsJson) {
   const map = new Map();
   for (const crop of Object.values(cropsJson)) {
@@ -54,10 +53,6 @@ function buildCropSeasons(cropsJson) {
   return map;
 }
 
-/**
- * Cruza los archivos y devuelve los documentos listos para insertar.
- * Es una funcion pura: no toca la base de datos.
- */
 export function buildBundles({
   bundlesJson,
   bundlesEs,
@@ -78,13 +73,12 @@ export function buildBundles({
   const matchedEditorialKeys = new Set();
   const matchedGoldKeys = new Set();
 
-  // Busca el nombre de un objeto o de una maquina segun el tipo de recompensa.
   const resolveReward = (type, itemId) => {
     if (type === 'BO') {
       const obj = bigCraftablesJson[itemId];
       return obj ? localizedName(obj, BIG_CRAFTABLE_NAME_TOKEN, bigCraftablesEs) : null;
     }
-    const obj = objectsJson[itemId]; // O y R viven en Objects.json
+    const obj = objectsJson[itemId]; // O (objeto) y R (anillo) viven en Objects.json; BO en BigCraftables.json
     return obj ? localizedName(obj, OBJECT_NAME_TOKEN, objectsEs) : null;
   };
 
@@ -105,14 +99,14 @@ export function buildBundles({
       continue;
     }
 
-    // [6] = nombre mostrado; si faltara, se cae al nombre interno [0]
+    // en Bundles.json [6] es el nombre mostrado y [0] el interno
     const name = {
       en: fields[6] || fields[0],
       es: esFields[6] || fields[6] || fields[0],
     };
     if (!esFields[6]) problems.push(`Bundle ${key}: sin nombre en espanol en Bundles.es-ES.json`);
 
-    // Recompensa "TIPO id cantidad"; vacia en "The Missing"
+    // fields[1] = "TIPO id cantidad"; vacio solo en Abandoned Joja Mart/36
     let reward = null;
     if (fields[1]) {
       const [type, itemId, quantity] = fields[1].split(' ');
@@ -124,7 +118,7 @@ export function buildBundles({
       }
     }
 
-    // Ingredientes: tripletas "id cantidad calidadMinima". En la Boveda el id -1 es oro.
+    // fields[2] son tripletas "id cantidad calidadMinima"; en Vault/23..26 el id -1 es oro
     const tokens = fields[2].split(' ').filter(Boolean);
     let goldCost = null;
     const items = [];
@@ -142,12 +136,13 @@ export function buildBundles({
         continue;
       }
 
-      // Estaciones: pez -> Fish.json, cultivo -> Crops.json, lote de recoleccion -> su estacion
+      // prioridad: lote de recoleccion > pez > cultivo (uva 398 es cultivo de otono pero se recolecta en verano)
       let seasons = [];
       if (FORAGING_SEASON[fields[0]]) seasons = [FORAGING_SEASON[fields[0]]];
       else if (fishSeasons.has(itemId)) seasons = fishSeasons.get(itemId);
       else if (cropSeasons.has(itemId)) seasons = cropSeasons.get(itemId);
 
+      // clave bundleId:posicion porque Crafts Room/17 repite el itemId 388 dos veces
       const itemKey = `${bundleId}:${items.length}`;
       const editorial = itemEditorial[itemKey];
       if (editorial) matchedEditorialKeys.add(itemKey);
@@ -163,7 +158,7 @@ export function buildBundles({
       });
     }
 
-    // Campo 4 vacio = hay que entregar todos
+    // fields[4] vacio (24 de 31 lotes) = hay que entregar todos
     const minRequired = fields[4] ? Number(fields[4]) : null;
     const goldMeta = goldCost !== null ? goldEditorial[String(bundleId)] : null;
     if (goldMeta) matchedGoldKeys.add(String(bundleId));
@@ -184,7 +179,6 @@ export function buildBundles({
     });
   }
 
-  // Avisa si alguna clave escrita a mano en bundleEditorial.js no coincide con ningun lote o item real.
   for (const key of Object.keys(goldEditorial)) {
     if (!matchedGoldKeys.has(key)) {
       problems.push(`bundleEditorial.js: la clave de oro "${key}" no coincide con ningun lote de la Caja fuerte`);
@@ -235,7 +229,6 @@ async function main() {
   problems.forEach((p) => console.warn(`Aviso: ${p}`));
   console.log(`Bundles construidos: ${docs.length} de ${Object.keys(bundlesJson).length}`);
 
-  // Valida cada documento contra el esquema (no necesita conexion)
   let invalidCount = 0;
   for (const doc of docs) {
     try {
@@ -248,7 +241,6 @@ async function main() {
   if (invalidCount > 0) throw new Error('Hay documentos que no cumplen el esquema');
   if (problems.length > 0) throw new Error('Hay datos sin resolver; revisa los avisos');
 
-  // Resumen para revisar
   const rewardCounts = {};
   for (const d of docs) {
     const t = d.reward ? d.reward.type : 'ninguna';
@@ -277,9 +269,9 @@ async function main() {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('Falta MONGODB_URI en el archivo .env');
 
-  await mongoose.connect(uri, { dbName: 'junimostats' }); // mismo dbName que server.js
+  await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
-    await Bundle.deleteMany({}); // el seed es la fuente de verdad: se recarga completo
+    await Bundle.deleteMany({}); // recarga completa: lo editado a mano en Atlas se pierde
     const inserted = await Bundle.insertMany(docs);
     console.log(`Insertados ${inserted.length} bundles en "${Bundle.collection.name}".`);
   } finally {
@@ -287,7 +279,7 @@ async function main() {
   }
 }
 
-// Ejecuta main() solo cuando corres `node scripts/seedBundles.js`, no al importarlo.
+// corre main() solo si se ejecuta directo, no al importar buildBundles
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch((err) => {
     console.error(err);

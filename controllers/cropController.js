@@ -1,20 +1,17 @@
 import Crop, { SEASONS } from '../models/Crop.js';
 
-// GET /api/crops            -> todos los cultivos
-// GET /api/crops?season=fall -> solo los de esa estacion
 export async function getCrops(req, res) {
   try {
     const { season } = req.query;
     const filter = {};
 
     if (season !== undefined) {
-      // Solo se aceptan las cuatro estaciones; cualquier otra cosa es un pedido mal hecho.
       if (!SEASONS.includes(season)) {
         return res
           .status(400)
           .json({ message: `season debe ser una de: ${SEASONS.join(', ')}` });
       }
-      filter.seasons = season; // Mongo busca dentro de la lista de estaciones
+      filter.seasons = season;
     }
 
     const crops = await Crop.find(filter)
@@ -28,7 +25,6 @@ export async function getCrops(req, res) {
   }
 }
 
-// GET /api/crops/:seedId -> un cultivo por el ID de su semilla (ej. /api/crops/472)
 export async function getCropBySeedId(req, res) {
   try {
     const crop = await Crop.findOne({ seedId: req.params.seedId })

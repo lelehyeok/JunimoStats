@@ -9,18 +9,17 @@ const localizedName = {
 
 const cropSchema = new mongoose.Schema(
   {
-    // Llave de Crops.json. Casi todas son numericas ("472"), pero cuatro son texto
-    // ("CarrotSeeds", "SummerSquashSeeds", "BroccoliSeeds", "PowdermelonSeeds").
+    // clave de Crops.json: casi todas son numeros ("472"), salvo CarrotSeeds,
+    // SummerSquashSeeds, BroccoliSeeds y PowdermelonSeeds
     seedId: { type: String, required: true, unique: true, trim: true },
-    seedName: localizedName, // "Parsnip Seeds" / "Semillas de chirivía"
-    name: localizedName, // producto cosechado: "Parsnip" / "Chirivía"
+    seedName: localizedName,
+    name: localizedName,
 
     harvestItemId: { type: String, required: true, trim: true },
-    harvestCategory: { type: Number, required: true }, // categoria de Objects.json (verdura, fruta, flor...)
-    basePrice: { type: Number, required: true, min: 0 }, // venta del producto, calidad normal
+    harvestCategory: { type: Number, required: true }, // Category de Objects.json (-75 verdura, -79 fruta, -80 flor)
+    basePrice: { type: Number, required: true, min: 0 },
 
-    // Precio en oro de la semilla y donde se compra. Ambos son null cuando la semilla
-    // no se vende por oro (solo trueque, o no se vende en ninguna tienda).
+    // null cuando la semilla solo se consigue por trueque o no se vende en tiendas
     seedPrice: { type: Number, default: null, min: 1 },
     seedSource: { type: String, default: null },
 
@@ -33,21 +32,20 @@ const cropSchema = new mongoose.Schema(
       },
     },
 
-    growthDays: { type: Number, required: true, min: 1 }, // suma de DaysInPhase
+    growthDays: { type: Number, required: true, min: 1 }, // suma de DaysInPhase de Crops.json
     regrowDays: { type: Number, required: true }, // -1 = una sola cosecha
 
     harvestMinStack: { type: Number, required: true, min: 1 },
     harvestMaxStack: { type: Number, required: true, min: 1 },
     extraHarvestChance: { type: Number, default: 0, min: 0, max: 1 },
 
-    isRaised: { type: Boolean, default: false }, // enrejado
-    isPaddyCrop: { type: Boolean, default: false }, // arrozal
+    isRaised: { type: Boolean, default: false }, // cultivo de enrejado
+    isPaddyCrop: { type: Boolean, default: false },
     harvestMethod: { type: String, enum: ['Grab', 'Scythe'], default: 'Grab' },
   },
   { collection: 'crops', timestamps: true, versionKey: false }
 );
 
-// Consulta tipica: "cultivos de esta estacion"
 cropSchema.index({ seasons: 1 });
 
 export default mongoose.model('Crop', cropSchema);

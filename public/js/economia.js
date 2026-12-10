@@ -1,32 +1,23 @@
-// =============================================================================
-// economia.js — Cálculos de cultivos 1.6, tabla de economía y gráfica interactiva
-// =============================================================================
-
-// =========================================
-// 3. CÁLCULOS DE ECONOMÍA Y CULTIVOS POR ESTACIÓN
-// =========================================
 function hasFarmingProf(profId) {
   return state.skills.farming.lv5 === profId || state.skills.farming.lv10 === profId;
 }
 
-// Reglas de venta y procesado verificadas contra Stardew Valley 1.6.
-// Excepciones de Barril por harvestItemId: Trigo -> Cerveza (200o), Lúpulo -> Cerveza pálida (300o),
-// Grano de café -> Café (150o por cada 5 granos = 30o/grano; el Café no recibe bono de Artesano).
+// excepciones de Barril por harvestItemId: Trigo 262 (200o), Lúpulo 304 (300o),
+// Grano de café 433 (150o / 5 granos = 30o/u, sin bono de Artesano)
 const KEG_EXCEPTIONS = {
   '262': { price: 200, artisanEligible: true },
   '304': { price: 300, artisanEligible: true },
   '433': { price: 30, artisanEligible: false }
 };
 
-// Multiplicadores por calidad de cosecha (mismos códigos que el XML: 0 normal, 1 plata, 2 oro, 4 iridio).
+// códigos de calidad del XML: 0 normal, 1 plata, 2 oro, 4 iridio
 const QUALITY_MULTIPLIERS = { 0: 1, 1: 1.25, 2: 1.5, 4: 2 };
 
-// Calcula el precio unitario usando truncamientos enteros Math.floor (evita errores de punto flotante).
 function calcUnitSellPrice(crop, quality = 0) {
   const qualityMult = QUALITY_MULTIPLIERS[quality] ?? 1;
   const isArtisan = hasFarmingProf('artisan');
   const isTiller = hasFarmingProf('tiller');
-  // Labrador (+10%) aplica a verduras, frutas y flores; NO a Baya de gema dulce ni Grano de café.
+  // Labrador (+10%) aplica a -75/-79/-80; entre los 37 comprables excluye Baya de gema dulce (-17) y Grano de café (-74)
   const tillerEligible = crop.type === 'veg' || crop.type === 'fruit' || crop.type === 'flower';
 
   if (state.processType === 'keg') {
@@ -45,12 +36,12 @@ function calcUnitSellPrice(crop, quality = 0) {
     }
   }
 
-  // Venta en crudo (o cultivos que no entran en la máquina elegida): dos truncamientos Math.floor.
+  // venta cruda (o cultivos sin receta en la máquina): dos Math.floor seguidos como en el juego
   const baseQuality = Math.floor(crop.sellPrice * qualityMult);
   return tillerEligible && isTiller ? Math.floor((baseQuality * 11) / 10) : baseQuality;
 }
 
-// Bonos de velocidad de crecimiento en Stardew 1.6 (se suman con +10% de Agricultor).
+// % de reducción de crecimiento; se suman con +10% de Agricultor
 const FERTILIZER_SPEED_PCT = {
   none: 0,
   speed_gro: 10,
@@ -58,7 +49,7 @@ const FERTILIZER_SPEED_PCT = {
   hyper_speed_gro: 33
 };
 
-// Niveles de fertilizante de calidad en Stardew 1.6 (afectan probabilidades en venta cruda).
+// nivel de calidad (1-3) para Crop.cs; solo cambia precio en venta cruda
 const FERTILIZER_QUALITY_LEVEL = {
   basic_fertilizer: 1,
   quality_fertilizer: 2,
@@ -69,8 +60,7 @@ function isValidFertilizer(value) {
   return FERTILIZER_SPEED_PCT[value] !== undefined || FERTILIZER_QUALITY_LEVEL[value] !== undefined;
 }
 
-// Nivel de Agricultura usado para calcular calidad esperada: el de la partida si existe,
-// o inferido de las profesiones elegidas en modo libre.
+// usa farmingLevel del XML si hay partida; en modo libre lo infiere de la profesión (5 o 10)
 function getEffectiveFarmingLevel() {
   if (state.skillLevels && typeof state.skillLevels.farming === 'number') {
     return Math.max(0, state.skillLevels.farming);
@@ -80,7 +70,7 @@ function getEffectiveFarmingLevel() {
   return 0;
 }
 
-// Probabilidades oficiales de calidad de cosecha (Stardew Valley 1.6, Crop.cs).
+// fórmula de probabilidades de Stardew 1.6 (Crop.cs); nivel 3 garantiza mínimo plata y habilita iridio
 function getQualityProbabilities(farmingLevel, fertQualityLevel) {
   const chanceGold = 0.2 * (farmingLevel / 10) + 0.2 * fertQualityLevel * ((farmingLevel + 2) / 12) + 0.01;
   const chanceSilver = Math.min(0.75, chanceGold * 2);
@@ -95,8 +85,7 @@ function getQualityProbabilities(farmingLevel, fertQualityLevel) {
 
 const OUTDOOR_SEASONS = ['spring', 'summer', 'fall'];
 
-// Calcula los días disponibles para un cultivo incluyendo estaciones exteriores consecutivas
-// (ej. Maíz/Trigo/Girasol en Verano+Otoño o Grano de café en Primavera+Verano).
+// suma días de estaciones exteriores seguidas (Girasol, Trigo, Maíz, Café); < 4 excluye Higo chumbo
 function getCropDaysWindow(crop) {
   let daysRemaining = 28 - state.day;
   let extraSeasons = 0;
@@ -119,7 +108,7 @@ function getCropDaysWindow(crop) {
 }
 
 function calcCropMetrics(crop, qty) {
-  // Aceleradores + Agricultor (+10%) suman porcentajes y redondean hacia arriba los días ahorrados.
+  // los días ahorrados con aceleradores + Agricultor se redondean hacia arriba (Math.ceil)
   const fertPct = FERTILIZER_SPEED_PCT[state.fertilizer] || 0;
   const totalSpeedPct = fertPct + (hasFarmingProf('agriculturist') ? 10 : 0);
   const daysSaved = totalSpeedPct > 0 ? Math.ceil((crop.growDays * totalSpeedPct) / 100) : 0;
@@ -130,8 +119,7 @@ function calcCropMetrics(crop, qty) {
   let unitSell = normalUnitSell;
   let revenuePerHarvest = normalUnitSell * crop.yieldPerHarvest;
 
-  // Con fertilizantes de calidad, calcula el valor promedio esperado según nivel de Agricultura.
-  // En cultivos con cosecha múltiple (ej. Grano de café x4), solo la primera unidad recibe bono de calidad.
+  // en cosecha múltiple (Grano de café x4, Arándano x3, Grosella x2) solo la 1.ª unidad recibe calidad
   if (fertQualityLevel > 0) {
     const probs = getQualityProbabilities(getEffectiveFarmingLevel(), fertQualityLevel);
     const expectedFirstUnit =
@@ -153,7 +141,7 @@ function calcCropMetrics(crop, qty) {
   const totalRevenue = Math.round(revenuePerHarvest * harvests * qty);
   const totalProfit = canHarvest ? totalRevenue - totalCost : -totalCost;
 
-  // Días reales que ocupa el cultivo: días de crecimiento en cosecha única; hasta la última cosecha en rebrote.
+  // en rebrote divide entre los días reales hasta la última cosecha, no entre 28
   const daysOccupied = canHarvest
     ? (crop.regrow > 0 ? effectiveGrow + (harvests - 1) * crop.regrow : effectiveGrow)
     : 1;
@@ -181,7 +169,7 @@ function calcCropMetrics(crop, qty) {
 
 function populateCropSelect() {
   const select = document.getElementById('crop-select');
-  const allowed = getSeasonCrops(state.season); // Cultivos de la estación, desde la API
+  const allowed = getSeasonCrops(state.season);
   select.innerHTML = allowed
     .map((c) => `<option value="${c.id}" data-icon="${getCropIconUrl(c)}">${c.name} (${c.seedCost}g · ${c.growDays}d)</option>`)
     .join('');
@@ -190,7 +178,7 @@ function populateCropSelect() {
 
 function renderEconomyTable() {
   const tbody = document.getElementById('active-crops-tbody');
-  const catalog = getSeasonCrops(state.season); // Cultivos de la estación, desde la API
+  const catalog = getSeasonCrops(state.season);
   const activeList = state.activeCropsBySeason[state.season] || [];
   const daysLeft = 28 - state.day;
 
@@ -211,7 +199,6 @@ function renderEconomyTable() {
   }
 
   if (activeList.length === 0) {
-    // Mensaje especial en invierno, porque casi no hay semillas que comprar con oro.
     const emptyMessage = state.season === 'winter'
       ? 'En invierno casi no hay semillas que comprar con oro (solo el higo chumbo); las demás se consiguen por trueque.'
       : 'No hay cultivos agregados para esta estación. Agrega semillas arriba para simular tu inversión.';
@@ -219,7 +206,6 @@ function renderEconomyTable() {
     if (budgetBar) budgetBar.hidden = true;
     const kpiCrop = document.getElementById('kpi-best-crop');
     const kpiCropSub = document.getElementById('kpi-best-crop-sub');
-    // Si la tabla está vacía (ej. partida recién cargada), recomienda el mejor cultivo viable del catálogo.
     let bestCatalogCrop = null;
     catalog.forEach((crop) => {
       const m = calcCropMetrics(crop, 1);
@@ -251,7 +237,6 @@ function renderEconomyTable() {
     const m = calcCropMetrics(crop, entry.qty);
     totalInvestment += m.totalCost;
 
-    // Solo recomienda cultivos que sí alcancen a cosecharse en lo que resta de estación.
     if (m.canHarvest && (!bestCrop || m.profitPerDay > bestCrop.profitPerDay)) {
       bestCrop = { name: crop.name, seedCost: crop.seedCost, profitPerDay: m.profitPerDay };
     }
@@ -343,8 +328,6 @@ document.getElementById('add-crop-form').addEventListener('submit', (e) => {
 let chartHitTargets = [];
 let hoveredChartCropId = null;
 
-// NUEVO: gráfica de dispersión en Canvas con títulos en ejes, colores por estado,
-// separación de etiquetas y tooltip interactivo al pasar el cursor.
 function drawScatterChart() {
   const canvas = document.getElementById('crops-scatter-chart');
   if (!canvas || !canvas.parentElement) return;
@@ -371,7 +354,7 @@ function drawScatterChart() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssW, cssH);
 
-  const catalog = getSeasonCrops(state.season); // Cultivos de la estación, desde la API
+  const catalog = getSeasonCrops(state.season);
   const activeList = state.activeCropsBySeason[state.season] || [];
   const points = activeList
     .map((entry) => {
@@ -395,7 +378,6 @@ function drawScatterChart() {
     })
     .filter(Boolean);
 
-  // Marca el mejor cultivo a tiempo para resaltarlo igual que en el KPI 1.
   let bestPoint = null;
   points.forEach((pt) => {
     if (pt.canHarvest && (!bestPoint || pt.y > bestPoint.y)) bestPoint = pt;
@@ -409,7 +391,6 @@ function drawScatterChart() {
   const plotW = Math.max(40, cssW - padLeft - padRight);
   const plotH = Math.max(40, cssH - padTop - padBottom);
 
-  // Ejes principales
   ctx.strokeStyle = '#7e4926';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -418,7 +399,6 @@ function drawScatterChart() {
   ctx.lineTo(padLeft + plotW, padTop + plotH);
   ctx.stroke();
 
-  // Títulos explícitos en ambos ejes
   ctx.fillStyle = '#7e4926';
   ctx.font = '700 11px Rubik, sans-serif';
   ctx.textAlign = 'left';
@@ -448,7 +428,6 @@ function drawScatterChart() {
     return;
   }
 
-  // Guía de lectura en la esquina superior derecha
   if (cssW >= 360) {
     ctx.fillStyle = 'rgba(126, 73, 38, 0.78)';
     ctx.font = '600 10.5px Rubik, sans-serif';
@@ -457,7 +436,7 @@ function drawScatterChart() {
     ctx.fillText('↑ Más rentable · ← Más barato', padLeft + plotW, padTop - 8);
   }
 
-  // Escala el eje Y con soporte para ganancias negativas (ej. Café) sin salirse del gráfico.
+  // eje Y admite ganancia negativa (ej. Grano de café cuesta 2500g)
   const maxX = Math.max(100, ...points.map((p) => p.x)) * 1.15;
   const rawMinY = Math.min(0, ...points.map((p) => p.y));
   const minY = rawMinY < 0 ? rawMinY * 1.15 : 0;
@@ -466,14 +445,12 @@ function drawScatterChart() {
   const yToCanvas = (val) => padTop + plotH - ((val - minY) / rangeY) * plotH;
   const accentColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#d948a0';
 
-  // Si hay cultivos con pérdida, sombreado rojo muy suave y línea guía en 0g/d.
   if (minY < 0) {
     const zeroY = yToCanvas(0);
     ctx.fillStyle = 'rgba(184, 41, 47, 0.08)';
     ctx.fillRect(padLeft + 1, zeroY, plotW - 1, padTop + plotH - zeroY - 1);
   }
 
-  // Guías discretas y marcas en ejes
   const ticks = 4;
   ctx.font = '600 11px Rubik, sans-serif';
   ctx.fillStyle = '#7e4926';
@@ -518,7 +495,6 @@ function drawScatterChart() {
     ctx.fillText('0g/d', padLeft - 6, zeroY);
   }
 
-  // Calcula posiciones de puntos y evita que sus etiquetas se encimen.
   ctx.font = '18px VT323, monospace';
   const plotted = points.map((pt) => {
     const px = padLeft + (pt.x / maxX) * plotW;
@@ -542,7 +518,7 @@ function drawScatterChart() {
     };
   });
 
-  // Ordena de arriba a abajo y desplaza ligeramente etiquetas que choquen entre sí.
+  // separa etiquetas que se enciman en X moviendo la inferior 16px
   const sortedForLabels = [...plotted].sort((a, b) => a.labelY - b.labelY);
   for (let i = 1; i < sortedForLabels.length; i += 1) {
     const cur = sortedForLabels[i];
@@ -678,7 +654,7 @@ if (scatterCanvasEl) {
   });
 }
 
-// Redibuja la gráfica si cambia el tamaño del contenedor (ej. al cargarse Peligro Estacional o cambiar ventana)
+// redibuja al cambiar el ancho del contenedor o terminar de cargar la fuente VT323
 const chartContainerEl = document.querySelector('.chart-container');
 if (chartContainerEl && typeof ResizeObserver !== 'undefined') {
   const chartResizeObserver = new ResizeObserver(() => {

@@ -8,13 +8,13 @@ import Villager from '../models/Villager.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
 
-// En los .json los nombres vienen como referencia: "[LocalizedText Strings\Objects:Parsnip_Name]"
+// DisplayName viene como "[LocalizedText Strings\Objects:Parsnip_Name]" o "...\NPCNames:Wizard"
 const OBJECT_NAME_TOKEN = /^\[LocalizedText Strings\\Objects:(.+)\]$/;
 const NPC_NAME_TOKEN = /^\[LocalizedText Strings\\NPCNames:(.+)\]$/;
 
 async function readJson(fileName) {
   const raw = await fs.readFile(path.join(DATA_DIR, fileName), 'utf8');
-  return JSON.parse(raw.replace(/^\uFEFF/, '')); // quita el BOM si lo trae
+  return JSON.parse(raw.replace(/^\uFEFF/, '')); // por si el json trae BOM al inicio
 }
 
 function localizedObjectName(obj, esStrings) {
@@ -22,28 +22,20 @@ function localizedObjectName(obj, esStrings) {
   return { en: obj.Name, es: (key && esStrings[key]) || obj.Name };
 }
 
-/**
- * Cada aldeano en NPCGiftTastes.json es UN texto con diez campos separados por "/":
- * dialogo y lista de IDs para amor, gusto, disgusto, odio y neutral, en ese orden.
- * Aqui solo nos interesan las listas de IDs (posiciones 1, 3, 5, 7 y 9).
- */
+// NPCGiftTastes.json trae 5 pares dialogo/IDs separados por "/": indices 1, 3, 5, 7 y 9 son las listas
 function parseTastes(tasteString) {
   const parts = tasteString.split('/');
   const ids = (index) => (parts[index] ?? '').split(' ').filter(Boolean);
   return { love: ids(1), like: ids(3), dislike: ids(5), hate: ids(7), neutral: ids(9) };
 }
 
-/**
- * Cruza los archivos y devuelve los documentos listos para insertar.
- * Es una funcion pura: no toca la base de datos.
- */
 export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn, namesEs }) {
   const docs = [];
   const problems = [];
   const universalLoves = (tastes.Universal_Love ?? '').split(' ').filter(Boolean);
 
   for (const [key, tasteString] of Object.entries(tastes)) {
-    if (key.startsWith('Universal_')) continue; // esas cinco filas no son aldeanos
+    if (key.startsWith('Universal_')) continue; // las 5 filas Universal_Love/Like/Neutral/Dislike/Hate no son aldeanos
 
     const character = characters[key];
     if (!character) {
@@ -53,7 +45,7 @@ export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn
 
     const { love, like, dislike, hate, neutral } = parseTastes(tasteString);
 
-    // Los amores universales se copian, salvo que el aldeano los tenga en otro nivel.
+    // amores universales (74, 446, 797, 373, 279) no se copian si estan en otro nivel (Penny odia 446, Haley 74)
     const otherLevels = new Set([...like, ...neutral, ...dislike, ...hate]);
     const universalForThisVillager = universalLoves.filter((id) => !otherLevels.has(id));
     const skipped = universalLoves.filter((id) => otherLevels.has(id));
@@ -68,7 +60,7 @@ export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn
       if (obj) {
         loves.push({ itemId: token, name: localizedObjectName(obj, objectsEs) });
       } else {
-        loveTags.push(token); // etiqueta o ID de texto que no es un objeto
+        loveTags.push(token); // tokens fuera de Objects.json (book_item, doll_item, toy_item, FrogEgg, ParrotEgg, FairyBox)
       }
     }
 
@@ -77,6 +69,7 @@ export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn
     docs.push({
       key,
       name: { en: namesEn[nameKey] ?? key, es: namesEs[nameKey] ?? namesEn[nameKey] ?? key },
+      // Characters.json trae BirthSeason capitalizado ("Fall", "Spring") y SEASONS va en minusculas
       birthday: { season: String(character.BirthSeason).toLowerCase(), day: character.BirthDay },
       socialTab: character.SocialTab,
       canBeRomanced: Boolean(character.CanBeRomanced),
@@ -105,7 +98,6 @@ async function main() {
   problems.forEach((p) => console.warn(`Aviso: ${p}`));
   console.log(`Aldeanos construidos: ${docs.length}`);
 
-  // Valida cada documento contra el esquema (no necesita conexion)
   let invalidCount = 0;
   for (const doc of docs) {
     try {
@@ -130,9 +122,9 @@ async function main() {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('Falta MONGODB_URI en el archivo .env');
 
-  await mongoose.connect(uri, { dbName: 'junimostats' }); // mismo dbName que server.js
+  await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
-    await Villager.deleteMany({}); // el seed es la fuente de verdad: se recarga completo
+    await Villager.deleteMany({}); // recarga completa: lo editado a mano en Atlas se pierde
     const inserted = await Villager.insertMany(docs);
     console.log(`Insertados ${inserted.length} aldeanos en "${Villager.collection.name}".`);
   } finally {
@@ -140,7 +132,7 @@ async function main() {
   }
 }
 
-// Ejecuta main() solo cuando corres `node scripts/seedVillagers.js`, no al importarlo.
+// corre main() solo si se ejecuta directo, no al importar buildVillagers
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch((err) => {
     console.error(err);

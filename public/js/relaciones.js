@@ -1,12 +1,3 @@
-// =============================================================================
-// relaciones.js — Buscador inverso de regalos, gustos compartidos y corazones
-// =============================================================================
-
-// =========================================
-// 4. RELACIONES: COFRE INVERSO, CALCULADORA Y GRAFO
-// =========================================
-// Dibuja la pestaña Relaciones: usa los aldeanos visibles que llegan de la API, compara los
-// regalos sin importar acentos ni mayúsculas y no truena si la lista está vacía.
 function renderRelations() {
   const tagsBox = document.getElementById('selected-items');
   const resultsBox = document.getElementById('villager-results');
@@ -63,14 +54,13 @@ function renderRelations() {
   resultsBox.innerHTML = cardsHtml;
   summaryBox.innerHTML = cardsHtml;
 
-  // Busca el próximo cumpleaños en todo el ciclo anual (si ya no quedan en esta estación, pasa a la siguiente).
+  // año de Stardew = 112 días (4 × 28); el módulo envuelve de invierno a primavera
   const seasonOrder = ['spring', 'summer', 'fall', 'winter'];
   const todayOfYear = seasonOrder.indexOf(state.season) * 28 + (state.day - 1);
   const daysUntilBirthday = (v) => {
     const bdayOfYear = seasonOrder.indexOf(v.birthday.season) * 28 + (v.birthday.day - 1);
     return (bdayOfYear - todayOfYear + 112) % 112;
   };
-  // Muestra un aviso discreto en el HUD cuando hoy es el cumpleaños de un aldeano visible.
   const todayBdays = visible.filter((v) => v.birthday.season === state.season && v.birthday.day === state.day);
   const bdayBanner = document.getElementById('birthday-banner');
   if (bdayBanner) {
@@ -104,11 +94,9 @@ function renderRelations() {
     if (kpiBdayCard) kpiBdayCard.classList.remove('is-birthday-today');
   }
 
-  renderSharedTastes(); // La red de gustos compartidos ahora se dibuja aparte
+  renderSharedTastes();
 }
 
-// Red de gustos compartidos del aldeano elegido en su selector. Muestra solo los
-// regalos que él ama y que también aman otros aldeanos visibles, de más a menos compartido.
 function renderSharedTastes() {
   const select = document.getElementById('shared-villager-select');
   const sharedGrid = document.getElementById('shared-tastes-grid');
@@ -151,7 +139,6 @@ function renderSharedTastes() {
     : `<p class="dep-empty">Ningún regalo de ${chosen.name} lo ama otro aldeano visible.</p>`;
 }
 
-// Al cambiar de aldeano se vuelve a dibujar la red de gustos compartidos.
 const sharedVillagerSelect = document.getElementById('shared-villager-select');
 if (sharedVillagerSelect) sharedVillagerSelect.addEventListener('change', renderSharedTastes);
 
@@ -169,7 +156,6 @@ function clearGiftInputError() {
   errEl.hidden = true;
 }
 
-// Solo permite añadir regalos que existen en el catálogo oficial de regalos amados.
 function addChestTag() {
   const input = document.getElementById('item-tag-input');
   const val = input.value.trim().slice(0, MAX_SEARCH_LENGTH);
@@ -206,23 +192,18 @@ itemTagInput.addEventListener('keydown', (e) => {
   }
 });
 
-// Máximo de corazones según la relación: casados y compañeros de cuarto 14;
-// en citas y comprometidos 10; con simple amistad, 8 si se puede romancear (hasta darle el
-// ramo) y 10 si no. Los textos 'Roommate' y 'Engaged' son los del código del juego y aún no
-// se han confirmado con una partida; si el XML usa otros, cae en la regla de amistad.
+// tope: Married/Roommate 14, Dating/Engaged 10, amistad 8 si es romanceable (sin ramo) o 10
+// Roommate y Engaged no se vieron en las 4 partidas; otro texto cae en amistad
 function getHeartCap(villager, status) {
   if (status === 'Married' || status === 'Roommate') return 14;
   if (status === 'Dating' || status === 'Engaged') return 10;
   return villager.canBeRomanced ? 8 : 10;
 }
 
-// Devuelve los puntos y la relación que la partida guarda de ese aldeano, o null.
 function getSavedFriendship(villager) {
   return villager && state.friendship ? state.friendship[villager.key] || null : null;
 }
 
-// Rellena los corazones actuales desde la partida (0 si aún no conoces al aldeano)
-// y ajusta la meta mínima para que nunca quede por debajo de los corazones actuales en una partida cargada.
 function fillHeartsFromSave() {
   const villagerSelect = document.getElementById('calc-villager');
   const currentInput = document.getElementById('calc-current-hearts');
@@ -232,7 +213,7 @@ function fillHeartsFromSave() {
   const villager = villagers.find((v) => v.key === villagerSelect.value);
   const saved = getSavedFriendship(villager);
   if (saved) {
-    currentInput.value = Math.floor(saved.points / 250);
+    currentInput.value = Math.floor(saved.points / 250); // 250 puntos = 1 corazón
     currentInput.dataset.points = saved.points;
   } else {
     delete currentInput.dataset.points;
@@ -262,7 +243,7 @@ function getHeartInputMax(villager, cap) {
   return (villager && villager.canBeRomanced) || cap === 14 ? 14 : 10;
 }
 
-// Puntos exactos de regalo de cumpleaños (×8) en Stardew Valley 1.6 por cada nivel de regalo.
+// tabla exacta (no base*8): en gustados multiplica 45*8=360 antes de calidad (396/450/540)
 const BIRTHDAY_PTS_BY_GIFT_TIER = {
   80: 640,
   88: 704,
@@ -274,8 +255,6 @@ const BIRTHDAY_PTS_BY_GIFT_TIER = {
   67: 540
 };
 
-// Ahora usa al aldeano elegido: respeta su máximo de corazones, usa los
-// puntos exactos de la partida, contempla cumpleaños (×8) y cruza con tus cofres.
 function updateHeartCalculator() {
   const out = document.getElementById('heart-calc-text');
   if (villagersLoadFailed && villagers.length === 0) {
@@ -290,7 +269,6 @@ function updateHeartCalculator() {
 
   const currentInput = document.getElementById('calc-current-hearts');
   const targetInput = document.getElementById('calc-target-hearts');
-  // La casilla de regalo de cumpleaños (×8) solo se habilita si hoy es el cumpleaños del aldeano.
   const isBirthdayToday = Boolean(
     villager && villager.birthday &&
     villager.birthday.season === state.season &&
@@ -330,13 +308,13 @@ function updateHeartCalculator() {
   targetInput.min = targetMin;
 
   if (targetInput.value !== '') {
-    // Permite escribir dígitos intermedios (ej. "1" antes de "14") y ajusta el límite inferior al salir del campo.
+    // permite escribir dígitos parciales ("1" antes de "14"); el mínimo se aplica en blur
     clampIntegerInput(targetInput, 0, inputMax, targetMin, { allowEmpty: true });
   }
 
   const basePtsPerGift = Number(document.getElementById('calc-gift-tier').value) || 80;
   const baseBirthdayPts = BIRTHDAY_PTS_BY_GIFT_TIER[basePtsPerGift] || basePtsPerGift * 8;
-  // Libro "Amistad 101" (+10% en Farmer::changeFriendship con truncamiento entero).
+  // Amistad 101 aplica +10% con truncamiento entero (Math.floor)
   const ptsPerGift = hasFriendshipBook ? Math.floor((basePtsPerGift * 11) / 10) : basePtsPerGift;
   const birthdayPts = hasFriendshipBook ? Math.floor((baseBirthdayPts * 11) / 10) : baseBirthdayPts;
   const bookSuffix = hasFriendshipBook ? ' · incluye +10% de Amistad 101' : '';
@@ -394,6 +372,7 @@ function updateHeartCalculator() {
       });
       const ownedLoves = villager.loves
         .filter((gift) => (qtyByItemId.get(gift.itemId) || 0) > 0)
+        // prioriza regalos propios antes que los 5 amores universales
         .sort((a, b) => Number(UNIVERSAL_LOVE_IDS.has(a.itemId)) - Number(UNIVERSAL_LOVE_IDS.has(b.itemId)))
         .slice(0, 5)
         .map((gift) => `${gift.name} (x${qtyByItemId.get(gift.itemId)})`);
@@ -417,14 +396,13 @@ const calcTargetHeartsInput = document.getElementById('calc-target-hearts');
 blockNonIntegerKeys(calcCurrentHeartsInput);
 blockNonIntegerKeys(calcTargetHeartsInput);
 
-// Al cambiar de aldeano se rellenan los corazones con los de la partida; si escribes
-// los corazones a mano, se dejan de usar los puntos exactos de la partida.
 document.getElementById('calc-villager').addEventListener('change', () => {
   fillHeartsFromSave();
   updateHeartCalculator();
 });
 calcCurrentHeartsInput.addEventListener('input', () => {
   if (state.saveLoaded) return;
+  // al editar corazones a mano se descartan los puntos exactos de la partida
   delete calcCurrentHeartsInput.dataset.points;
   updateHeartCalculator();
 });

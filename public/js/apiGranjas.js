@@ -1,11 +1,6 @@
-// =============================================================================
-// apiGranjas.js — Persistencia de granjas en /api/farms (CRUD) y localStorage
-// =============================================================================
-
-// Persistencia de granjas en MongoDB Atlas (/api/farms) con accessToken en localStorage.
 const FARM_STORAGE_KEY = 'junimostats_farms';
 let farmSyncTimer = null;
-// Versión de sesión para ignorar respuestas tardías al cambiar o quitar de partida.
+// contador de sesión para descartar respuestas de fetch que llegan tras resetToFreeMode
 let farmSessionVersion = 0;
 
 function readFarmStorage() {
@@ -26,11 +21,10 @@ function writeFarmStorage(data) {
   try {
     localStorage.setItem(FARM_STORAGE_KEY, JSON.stringify(data));
   } catch {
-    // Modo privado o almacenamiento bloqueado: la app sigue funcionando en memoria.
+    // en modo privado localStorage lanza error; sigue en memoria
   }
 }
 
-// Empaqueta el estado actual de la app con la forma exacta del modelo Farm (sin XML ni calculados).
 function buildFarmPayload() {
   const professions = Object.values(state.skills)
     .flatMap((s) => [s.lv5, s.lv10])
@@ -47,7 +41,7 @@ function buildFarmPayload() {
         }))
     : [];
 
-  // Agrupa ccItems + lote secreto por bundleId en su orden vanilla para guardar estado y bloqueo desde el XML.
+  // agrupa ccItems y El extraviado por bundleId manteniendo su orden
   const bundlesMap = new Map();
   getAllCcRows().forEach((row) => {
     if (!bundlesMap.has(row.bundleId)) {
@@ -104,8 +98,7 @@ function buildFarmPayload() {
   };
 }
 
-// Guarda la granja en /api/farms. Si el gameId ya tenía token guardado en este navegador,
-// actualiza esa misma granja (PUT); si no, crea una nueva (POST) y guarda su accessToken.
+// si el gameId ya tiene token en localStorage hace PUT (re-importación); si no, POST
 async function saveCurrentFarmToApi({ isImport = false } = {}) {
   const sessionAtStart = farmSessionVersion;
   const payload = buildFarmPayload();
@@ -122,7 +115,7 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      // Si esa granja fue borrada en Atlas, creamos una nueva en vez de fallar.
+      // si borraron la granja en Atlas (404), crea una nueva con POST
       if (response.status === 404) {
         token = null;
         response = null;
@@ -165,7 +158,6 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
   }
 }
 
-// Programa un guardado automático (PUT) con pausa de 800 ms cuando ya existe una granja guardada.
 function scheduleFarmSync() {
   if (!state.farmToken) return;
   if (saveFileName) {
@@ -180,7 +172,6 @@ function scheduleFarmSync() {
   }, 800);
 }
 
-// Restaura en la interfaz una granja recuperada desde GET /api/farms/:accessToken.
 function applySavedFarm(farm) {
   clearSeasonalFeedback();
   state.farmToken = farm.accessToken;
@@ -217,7 +208,6 @@ function applySavedFarm(farm) {
   state.weather = farm.weather === 'rainy' ? 'rainy' : 'sunny';
   if (weatherSelect) weatherSelect.value = state.weather;
 
-  // Reconstruye profesiones y niveles de habilidad.
   const skills = {
     farming: { lv5: null, lv10: null },
     mining: { lv5: null, lv10: null },
@@ -232,7 +222,6 @@ function applySavedFarm(farm) {
   state.skills = skills;
   state.skillLevels = farm.skillLevels || null;
 
-  // Reconstruye amistad y aldeanos conocidos (limpia si la partida aún no tiene amistades).
   if (Array.isArray(farm.friendship) && farm.friendship.length > 0) {
     state.metVillagers = new Set(farm.friendship.map((f) => f.villagerKey));
     state.friendship = Object.fromEntries(
@@ -243,7 +232,6 @@ function applySavedFarm(farm) {
     state.friendship = {};
   }
 
-  // Reconstruye progreso del Centro Cívico (casillas vanilla + aviso de mods).
   const areasComplete = {};
   if (Array.isArray(farm.communityCenter?.areasComplete)) {
     CC_AREA_ROOMS.forEach((room, idx) => {
@@ -270,27 +258,25 @@ function applySavedFarm(farm) {
       const doneFlags = savedBundle?.itemsDone;
       const lockedFlags = savedBundle?.itemsLocked;
       row.done = Array.isArray(doneFlags) ? Boolean(doneFlags[idx]) : false;
-      // Si la granja se guardó antes de existir itemsLocked, bloquea lo que ya venía marcado.
+      // compatibilidad con granjas sin itemsLocked: bloquea lo que venía marcado
       row.lockedFromSave = Array.isArray(lockedFlags) && lockedFlags.length > 0
         ? Boolean(lockedFlags[idx])
         : row.done;
     });
   }
 
-  // Restaura estado del libro "Amistad 101" leído en la partida.
   state.hasFriendshipBook = Boolean(farm.hasFriendshipBook);
   const bookCheckbox = document.getElementById('calc-friendship-book');
   if (bookCheckbox) bookCheckbox.checked = state.hasFriendshipBook;
 
-  // Restaura ítems de cofres/nevera y las etiquetas del buscador inverso (respetando ediciones manuales).
   state.availableItems = Array.isArray(farm.availableItems) ? farm.availableItems : [];
+  // chestItems null = sin ediciones manuales, se llena desde availableItems
   if (Array.isArray(farm.chestItems)) {
     state.chestItems = farm.chestItems.filter((item) => typeof item === 'string' && item.trim() !== '');
   } else {
     syncChestGiftTagsFromSave();
   }
 
-  // Restaura simulaciones de cultivos, tipo de procesado y fertilizante.
   if (farm.simulations) {
     if (farm.simulations.processType) {
       state.processType = farm.simulations.processType;
@@ -317,12 +303,12 @@ function applySavedFarm(farm) {
   fillHeartsFromSave();
 }
 
-// Al abrir la página, intenta recuperar la última granja guardada en este navegador.
 async function loadSavedFarm() {
   const storage = readFarmStorage();
   if (!storage.currentToken) return;
   try {
     const response = await fetch(`/api/farms/${encodeURIComponent(storage.currentToken)}`);
+    // token borrado o corrupto: se limpia para no reintentar en cada recarga
     if (response.status === 404 || response.status === 400) {
       storage.currentToken = null;
       writeFarmStorage(storage);
@@ -336,7 +322,6 @@ async function loadSavedFarm() {
   }
 }
 
-// Elimina la granja actual de Atlas y limpia su token del navegador.
 async function deleteSavedFarm() {
   if (!state.farmToken) return false;
   const token = state.farmToken;
@@ -354,7 +339,6 @@ async function deleteSavedFarm() {
   return true;
 }
 
-// Desvincula/elimina la partida guardada y devuelve toda la app al modo libre editable.
 async function resetToFreeMode() {
   clearTimeout(farmSyncTimer);
   farmSessionVersion += 1;
@@ -364,7 +348,7 @@ async function resetToFreeMode() {
     deletedInCloud = await deleteSavedFarm();
   } catch (error) {
     console.error('No se pudo eliminar la granja en Atlas:', error);
-    // Aun si falla la red, limpia el estado local para no dejar bloqueado al usuario.
+    // si falla la red igual limpia el token local para no dejar el HUD bloqueado
     const storage = readFarmStorage();
     storage.currentToken = null;
     writeFarmStorage(storage);

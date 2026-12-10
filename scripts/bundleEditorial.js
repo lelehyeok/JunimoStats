@@ -1,8 +1,5 @@
-// Capa editorial del Centro Civico: datos escritos a mano y verificados contra
-// la wiki oficial en espanol (https://es.stardewvalleywiki.com) y los JSON del juego.
-// Este archivo SI se guarda en git; seedBundles.js lo mezcla cada vez que corre.
+// textos a mano para el Centro Civico; seedBundles.js los mezcla con los JSON de data/
 
-// Nombre oficial en espanol y recompensa desbloqueable de cada sala del Centro Civico.
 export const ROOM_EDITORIAL = {
   'Pantry': {
     name: { en: 'Pantry', es: 'Despensa' },
@@ -34,8 +31,7 @@ export const ROOM_EDITORIAL = {
   },
 };
 
-// Notas y pasos del arbol de dependencias para los 4 lotes de oro de la Caja fuerte.
-// La clave es el bundleId numerico (23, 24, 25, 26).
+// claves = bundleId de Vault (23, 24, 25, 26)
 export const GOLD_BUNDLE_EDITORIAL = {
   '23': {
     note: 'Pago de 2.500o · Se desbloquea tras completar 4 lotes',
@@ -71,14 +67,8 @@ export const GOLD_BUNDLE_EDITORIAL = {
   },
 };
 
-// Notas cortas y pasos del arbol de dependencias para los 131 ingredientes de los 31 lotes.
-// La clave es "<bundleId>:<posicion>" (posicion 0, 1, 2... dentro de items del lote),
-// para evitar choques cuando un mismo itemId se repite (como la madera en Construccion).
+// 131 ingredientes con clave "bundleId:posicion" (Crafts Room/17 repite el itemId 388)
 export const ITEM_EDITORIAL = {
-  // =========================================================
-  // DESPENSA (Pantry) — Recompensa de sala: Invernadero
-  // =========================================================
-
   // [0] Cultivos de primavera
   '0:0': { // Chirivia
     note: 'Primavera · 4 días de crecimiento',
@@ -363,10 +353,6 @@ export const ITEM_EDITORIAL = {
     ],
   },
 
-  // =========================================================
-  // PECERA (Fish Tank) — Recompensa de sala: Roca brillante
-  // =========================================================
-
   // [6] Peces fluviales
   '6:0': { // Pez sol
     note: 'Río · Primavera y Verano · 6:00 a 19:00 · Soleado o viento',
@@ -592,10 +578,6 @@ export const ITEM_EDITORIAL = {
     ],
   },
 
-  // =========================================================
-  // SALA DE MANUALIDADES (Crafts Room) — Recompensa: Puente de la cantera
-  // =========================================================
-
   // [13] Recoleccion primaveral
   '13:0': { // Rabano silvestre
     note: 'Recolección en Primavera · Todo el valle',
@@ -807,10 +789,6 @@ export const ITEM_EDITORIAL = {
     ],
   },
 
-  // =========================================================
-  // SALA DE CALDERAS (Boiler Room) — Recompensa: Vagonetas
-  // =========================================================
-
   // [20] Herrero
   '20:0': { // Lingote de cobre
     note: 'Fundir 5 Menas de cobre + 1 Carbón en un Horno',
@@ -894,10 +872,6 @@ export const ITEM_EDITORIAL = {
       'Alternativa: comprarla a Krobus en Las cloacas (vende 10 al día tras donar 60 objetos al Museo)',
     ],
   },
-
-  // =========================================================
-  // TABLON DE ANUNCIOS (Bulletin Board) — Recompensa: Amistad
-  // =========================================================
 
   // [31] Chef
   '31:0': { // Jarabe de arce
@@ -1079,10 +1053,6 @@ export const ITEM_EDITORIAL = {
       'Recoger 3 Manzanas en Otoño (también pueden acumularse en la Cueva de murciélagos)',
     ],
   },
-
-  // =========================================================
-  // MERCAJOJA ABANDONADO (Abandoned Joja Mart) — Recompensa: Cine
-  // =========================================================
 
   // [36] El extraviado (pide 5 de 6)
   '36:0': { // Vino calidad plata

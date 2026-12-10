@@ -6,29 +6,26 @@ const localizedName = {
   es: { type: String, required: true, trim: true },
 };
 
-// Un regalo que el aldeano ama. Es un "sub-documento": vive dentro del aldeano,
-// no tiene colección propia. Con _id: false evitamos que Mongo le ponga un ID
-// interno a cada regalo, que aqui no sirve para nada.
 const lovedItemSchema = new mongoose.Schema(
   {
-    itemId: { type: String, required: true, trim: true }, // ID del objeto en el juego ("66")
-    name: localizedName, // "Amethyst" / "Amatista"
+    itemId: { type: String, required: true, trim: true },
+    name: localizedName,
   },
   { _id: false }
 );
 
 const villagerSchema = new mongoose.Schema(
   {
-    // Clave del juego ("Abigail", "Wizard"...). Es la misma que usa el XML de la partida.
+    // misma clave que el XML de la partida ("Abigail", "Wizard")
     key: { type: String, required: true, unique: true, trim: true },
-    name: localizedName, // "Wizard" / "Rasmodius"
+    name: localizedName,
 
     birthday: {
       season: { type: String, enum: SEASONS, required: true },
       day: { type: Number, required: true, min: 1, max: 28 },
     },
 
-    // Cuando aparece en la pestaña social del juego. Sirve para el filtro de conocidos.
+    // controla si aparece antes de conocerlo en la pestana social
     socialTab: {
       type: String,
       enum: ['AlwaysShown', 'UnknownUntilMet', 'HiddenUntilMet'],
@@ -37,8 +34,7 @@ const villagerSchema = new mongoose.Schema(
     canBeRomanced: { type: Boolean, default: false },
     homeRegion: { type: String, default: null },
 
-    // Regalos que ama: los propios del aldeano mas los universales (salvo que
-    // el aldeano los tenga en otro nivel de gusto, como Penny y Haley).
+    // propios + amores universales, salvo excepciones por aldeano (Penny y Haley)
     loves: {
       type: [lovedItemSchema],
       validate: {
@@ -47,16 +43,13 @@ const villagerSchema = new mongoose.Schema(
       },
     },
 
-    // Etiquetas y IDs de texto que no son objetos de Objects.json
-    // (ej. "book_item", "FrogEgg"). El front las ignora por ahora.
+    // etiquetas que no estan en Objects.json ("book_item", "FrogEgg"), el front las ignora
     loveTags: { type: [String], default: [] },
   },
   { collection: 'villagers', timestamps: true, versionKey: false }
 );
 
-// Buscador inverso: "que aldeanos aman este objeto"
 villagerSchema.index({ 'loves.itemId': 1 });
-// Proximo cumpleanos: filtrar por estacion y dia
 villagerSchema.index({ 'birthday.season': 1, 'birthday.day': 1 });
 
 export default mongoose.model('Villager', villagerSchema);

@@ -3,8 +3,8 @@ import { getVillagers, getVillagerByKey } from '../controllers/villagerControlle
 
 const router = Router();
 
-// Estas rutas cuelgan de /api/villagers (se monta en server.js)
-router.get('/', getVillagers); //          GET /api/villagers
-router.get('/:key', getVillagerByKey); //   GET /api/villagers/Abigail
+// montado en /api/villagers desde server.js
+router.get('/', getVillagers);
+router.get('/:key', getVillagerByKey);
 
 export default router;

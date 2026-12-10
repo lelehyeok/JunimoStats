@@ -26,28 +26,25 @@ const maxArray = (limit, field) => ({
   message: `${field} no puede superar ${limit} elementos`,
 });
 
-// Amistad por aldeano del catalogo (solo clave, puntos y estado).
 const friendshipEntrySchema = new mongoose.Schema(
   {
-    villagerKey: { type: String, required: true, trim: true, maxlength: 64 }, // ej. "Abigail"
+    villagerKey: { type: String, required: true, trim: true, maxlength: 64 },
     points: { type: Number, required: true, min: 0 },
     status: { type: String, default: null, trim: true, maxlength: 32 }, // Friendly, Dating, Married...
   },
   { _id: false }
 );
 
-// Progreso de un lote vanilla del Centro Civico.
 const bundleProgressSchema = new mongoose.Schema(
   {
     bundleId: { type: Number, required: true },
     itemsDone: { type: [Boolean], default: [], validate: maxArray(16, 'itemsDone') },
-    // Guarda qué ítems ya venían entregados en el XML para mantenerlos bloqueados al recargar.
+    // items que ya venian entregados en el XML para mantenerlos bloqueados al recargar
     itemsLocked: { type: [Boolean], default: [], validate: maxArray(16, 'itemsLocked') },
   },
   { _id: false }
 );
 
-// Objetos vanilla disponibles en cofres del jugador y nevera, agrupados por id y calidad.
 const availableItemSchema = new mongoose.Schema(
   {
     itemId: { type: String, required: true, trim: true, maxlength: 64 },
@@ -57,10 +54,9 @@ const availableItemSchema = new mongoose.Schema(
   { _id: false }
 );
 
-// Cultivo planeado dentro de la simulacion de Economia.
 const plannedCropSchema = new mongoose.Schema(
   {
-    seedId: { type: String, required: true, trim: true, maxlength: 64 }, // ej. "472", "CarrotSeeds"
+    seedId: { type: String, required: true, trim: true, maxlength: 64 },
     qty: { type: Number, required: true, min: 1 },
   },
   { _id: false }
@@ -68,11 +64,10 @@ const plannedCropSchema = new mongoose.Schema(
 
 const farmSchema = new mongoose.Schema(
   {
-    // Queda null hasta que existan cuentas de usuario.
+    // null mientras no haya cuentas de usuario
     ownerId: { type: String, default: null, trim: true },
-    // Token secreto largo que devuelve el servidor al crear la granja.
     accessToken: { type: String, required: true, unique: true, trim: true },
-    // uniqueIDForThisGame del XML, para detectar cuando re-importas la misma partida.
+    // uniqueIDForThisGame del XML para detectar re-importaciones de la misma granja
     gameId: { type: String, default: null, trim: true, maxlength: 64 },
 
     farmName: { type: String, required: true, trim: true, maxlength: 80 },
@@ -102,7 +97,7 @@ const farmSchema = new mongoose.Schema(
     friendship: { type: [friendshipEntrySchema], default: [], validate: maxArray(60, 'friendship') },
 
     communityCenter: {
-      // Orden oficial: Pantry, Crafts Room, Fish Tank, Boiler Room, Vault, Bulletin Board.
+      // orden del XML: Pantry, Crafts Room, Fish Tank, Boiler Room, Vault, Bulletin Board
       areasComplete: {
         type: [Boolean],
         default: [],
@@ -114,9 +109,9 @@ const farmSchema = new mongoose.Schema(
       bundles: { type: [bundleProgressSchema], default: [], validate: maxArray(40, 'bundles') },
     },
 
-    // Solo cofres del jugador y nevera (items vanilla).
+    // solo cofres del jugador y nevera, agrupados por itemId y calidad
     availableItems: { type: [availableItemSchema], default: [], validate: maxArray(2000, 'availableItems') },
-    // Etiquetas activas del buscador inverso de regalos (permite conservar ediciones manuales).
+    // etiquetas del buscador de regalos; null = aun no editado, se rellena con los cofres
     chestItems: {
       type: [String],
       default: null,
@@ -127,9 +122,9 @@ const farmSchema = new mongoose.Schema(
         message: 'chestItems supera el límite permitido',
       },
     },
-    // true cuando el <bundleData> de la partida difiere del vanilla.
+    // true si <bundleData> del XML no coincide con el vanilla
     modsDetected: { type: Boolean, default: false },
-    // true cuando el jugador ya leyó el libro "Amistad 101" (+10% puntos de amistad).
+    // libro "Amistad 101" leido (+10% pts de amistad)
     hasFriendshipBook: { type: Boolean, default: false },
 
     simulations: {
@@ -146,7 +141,6 @@ const farmSchema = new mongoose.Schema(
   { collection: 'farms', timestamps: true, versionKey: false }
 );
 
-// Listo para futuras consultas por usuario y deteccion de re-importacion por gameId.
 farmSchema.index({ ownerId: 1, gameId: 1 });
 
 export default mongoose.model('Farm', farmSchema);

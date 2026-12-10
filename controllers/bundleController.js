@@ -1,14 +1,11 @@
 import Bundle, { ROOMS } from '../models/Bundle.js';
 
-// GET /api/bundles                  -> todos los bundles
-// GET /api/bundles?room=Fish%20Tank -> solo los de esa sala
 export async function getBundles(req, res) {
   try {
     const { room } = req.query;
     const filter = {};
 
     if (room !== undefined) {
-      // Solo se aceptan las salas conocidas; cualquier otra cosa es un pedido mal hecho.
       if (typeof room !== 'string' || !ROOMS.includes(room)) {
         return res.status(400).json({ message: `room debe ser una de: ${ROOMS.join(', ')}` });
       }
@@ -26,10 +23,9 @@ export async function getBundles(req, res) {
   }
 }
 
-// GET /api/bundles/:bundleId -> un bundle por su numero (ej. /api/bundles/17)
 export async function getBundleById(req, res) {
   try {
-    // El numero debe ser un entero; asi nunca llega texto raro a la consulta.
+    // evita que Number(bundleId) reciba texto, decimales o negativos
     if (!/^\d+$/.test(req.params.bundleId)) {
       return res.status(400).json({ message: 'bundleId debe ser un numero entero' });
     }
