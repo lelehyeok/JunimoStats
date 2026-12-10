@@ -13,12 +13,17 @@ export const PROFESSION_SLUGS = [
   'fighter', 'scout', 'brute', 'defender', 'acrobat', 'desperado',
 ];
 
+const maxArray = (limit, field) => ({
+  validator: (v) => Array.isArray(v) && v.length <= limit,
+  message: `${field} no puede superar ${limit} elementos`,
+});
+
 // Amistad por aldeano del catalogo (solo clave, puntos y estado).
 const friendshipEntrySchema = new mongoose.Schema(
   {
-    villagerKey: { type: String, required: true, trim: true }, // ej. "Abigail"
+    villagerKey: { type: String, required: true, trim: true, maxlength: 64 }, // ej. "Abigail"
     points: { type: Number, required: true, min: 0 },
-    status: { type: String, default: null, trim: true }, // Friendly, Dating, Married...
+    status: { type: String, default: null, trim: true, maxlength: 32 }, // Friendly, Dating, Married...
   },
   { _id: false }
 );
@@ -27,9 +32,9 @@ const friendshipEntrySchema = new mongoose.Schema(
 const bundleProgressSchema = new mongoose.Schema(
   {
     bundleId: { type: Number, required: true },
-    itemsDone: { type: [Boolean], default: [] },
+    itemsDone: { type: [Boolean], default: [], validate: maxArray(16, 'itemsDone') },
     // Guarda qué ítems ya venían entregados en el XML para mantenerlos bloqueados al recargar.
-    itemsLocked: { type: [Boolean], default: [] },
+    itemsLocked: { type: [Boolean], default: [], validate: maxArray(16, 'itemsLocked') },
   },
   { _id: false }
 );
@@ -37,7 +42,7 @@ const bundleProgressSchema = new mongoose.Schema(
 // Objetos vanilla disponibles en cofres del jugador y nevera, agrupados por id y calidad.
 const availableItemSchema = new mongoose.Schema(
   {
-    itemId: { type: String, required: true, trim: true },
+    itemId: { type: String, required: true, trim: true, maxlength: 64 },
     quality: { type: Number, enum: [0, 1, 2, 4], default: 0 },
     quantity: { type: Number, required: true, min: 1 },
   },
@@ -47,7 +52,7 @@ const availableItemSchema = new mongoose.Schema(
 // Cultivo planeado dentro de la simulacion de Economia.
 const plannedCropSchema = new mongoose.Schema(
   {
-    seedId: { type: String, required: true, trim: true }, // ej. "472", "CarrotSeeds"
+    seedId: { type: String, required: true, trim: true, maxlength: 64 }, // ej. "472", "CarrotSeeds"
     qty: { type: Number, required: true, min: 1 },
   },
   { _id: false }
@@ -60,11 +65,11 @@ const farmSchema = new mongoose.Schema(
     // Token secreto largo que devuelve el servidor al crear la granja.
     accessToken: { type: String, required: true, unique: true, trim: true },
     // uniqueIDForThisGame del XML, para detectar cuando re-importas la misma partida.
-    gameId: { type: String, default: null, trim: true },
+    gameId: { type: String, default: null, trim: true, maxlength: 64 },
 
-    farmName: { type: String, required: true, trim: true },
-    playerName: { type: String, default: '', trim: true },
-    gameVersion: { type: String, default: null, trim: true },
+    farmName: { type: String, required: true, trim: true, maxlength: 80 },
+    playerName: { type: String, default: '', trim: true, maxlength: 80 },
+    gameVersion: { type: String, default: null, trim: true, maxlength: 32 },
 
     season: { type: String, enum: SEASONS, default: 'spring' },
     day: { type: Number, default: 1, min: 1, max: 28 },
@@ -76,6 +81,7 @@ const farmSchema = new mongoose.Schema(
       type: [String],
       enum: PROFESSION_SLUGS,
       default: [],
+      validate: maxArray(10, 'professions'),
     },
     skillLevels: {
       farming: { type: Number, default: 0, min: 0, max: 10 },
@@ -85,7 +91,7 @@ const farmSchema = new mongoose.Schema(
       combat: { type: Number, default: 0, min: 0, max: 10 },
     },
 
-    friendship: { type: [friendshipEntrySchema], default: [] },
+    friendship: { type: [friendshipEntrySchema], default: [], validate: maxArray(60, 'friendship') },
 
     communityCenter: {
       // Orden oficial: Pantry, Crafts Room, Fish Tank, Boiler Room, Vault, Bulletin Board.
@@ -97,13 +103,22 @@ const farmSchema = new mongoose.Schema(
           message: 'areasComplete debe estar vacio o tener exactamente 6 booleanos',
         },
       },
-      bundles: { type: [bundleProgressSchema], default: [] },
+      bundles: { type: [bundleProgressSchema], default: [], validate: maxArray(40, 'bundles') },
     },
 
     // Solo cofres del jugador y nevera (items vanilla).
-    availableItems: { type: [availableItemSchema], default: [] },
+    availableItems: { type: [availableItemSchema], default: [], validate: maxArray(2000, 'availableItems') },
     // Etiquetas activas del buscador inverso de regalos (permite conservar ediciones manuales).
-    chestItems: { type: [String], default: null },
+    chestItems: {
+      type: [String],
+      default: null,
+      validate: {
+        validator: (v) =>
+          v === null ||
+          (Array.isArray(v) && v.length <= 300 && v.every((item) => typeof item === 'string' && item.length <= 80)),
+        message: 'chestItems supera el límite permitido',
+      },
+    },
     // true cuando el <bundleData> de la partida difiere del vanilla.
     modsDetected: { type: Boolean, default: false },
     // true cuando el jugador ya leyó el libro "Amistad 101" (+10% puntos de amistad).
@@ -113,10 +128,10 @@ const farmSchema = new mongoose.Schema(
       processType: { type: String, enum: PROCESS_TYPES, default: 'raw' },
       fertilizer: { type: String, enum: FERTILIZER_TYPES, default: 'none' },
       cropsBySeason: {
-        spring: { type: [plannedCropSchema], default: [] },
-        summer: { type: [plannedCropSchema], default: [] },
-        fall: { type: [plannedCropSchema], default: [] },
-        winter: { type: [plannedCropSchema], default: [] },
+        spring: { type: [plannedCropSchema], default: [], validate: maxArray(100, 'cropsBySeason.spring') },
+        summer: { type: [plannedCropSchema], default: [], validate: maxArray(100, 'cropsBySeason.summer') },
+        fall: { type: [plannedCropSchema], default: [], validate: maxArray(100, 'cropsBySeason.fall') },
+        winter: { type: [plannedCropSchema], default: [], validate: maxArray(100, 'cropsBySeason.winter') },
       },
     },
   },

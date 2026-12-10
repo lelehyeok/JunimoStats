@@ -51,11 +51,13 @@ export async function createFarm(req, res) {
     const farm = new Farm({ ...data, ownerId: null, accessToken });
     await farm.validate();
     const saved = await farm.save();
+    const { _id, ownerId, ...publicFarm } = saved.toObject();
 
-    res.status(201).json(saved.toObject());
+    res.status(201).json(publicFarm);
   } catch (error) {
     if (error.name === 'ValidationError' || error.name === 'CastError') {
-      return res.status(400).json({ message: error.message });
+      console.error('Validación rechazada al crear granja:', error.message);
+      return res.status(400).json({ message: 'Datos de granja inválidos' });
     }
     console.error('Error al crear la granja:', error);
     res.status(500).json({ message: 'Error al crear la granja' });
@@ -70,7 +72,9 @@ export async function getFarmByToken(req, res) {
       return res.status(400).json({ message: 'Token de granja invalido' });
     }
 
-    const farm = await Farm.findOne({ accessToken }).lean();
+    const farm = await Farm.findOne({ accessToken })
+      .select('-_id -ownerId')
+      .lean();
     if (!farm) {
       return res.status(404).json({ message: 'Granja no encontrada' });
     }
@@ -99,7 +103,9 @@ export async function updateFarmByToken(req, res) {
       { accessToken },
       { $set: updates },
       { returnDocument: 'after', runValidators: true }
-    ).lean();
+    )
+      .select('-_id -ownerId')
+      .lean();
 
     if (!updated) {
       return res.status(404).json({ message: 'Granja no encontrada' });
@@ -108,7 +114,8 @@ export async function updateFarmByToken(req, res) {
     res.json(updated);
   } catch (error) {
     if (error.name === 'ValidationError' || error.name === 'CastError') {
-      return res.status(400).json({ message: error.message });
+      console.error('Validación rechazada al actualizar granja:', error.message);
+      return res.status(400).json({ message: 'Datos de granja inválidos' });
     }
     console.error('Error al actualizar la granja:', error);
     res.status(500).json({ message: 'Error al actualizar la granja' });

@@ -147,14 +147,18 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
     writeFarmStorage(storage);
 
     if (saveFileName) {
-      const label = `Granja ${saved.farmName} · Guardada en la nube`;
+      const label = isImport
+        ? `Granja ${saved.farmName} · Guardada en la nube ✓`
+        : `Granja ${saved.farmName} · Cambios guardados ✓`;
       saveFileName.textContent = label;
       saveFileName.title = label;
     }
   } catch (error) {
     console.error('No se pudo guardar la granja en la nube:', error);
-    if (sessionAtStart === farmSessionVersion && isImport && saveFileName) {
-      const label = `Granja ${payload.farmName} · Solo local (sin nube)`;
+    if (sessionAtStart === farmSessionVersion && saveFileName) {
+      const label = isImport
+        ? `Granja ${payload.farmName} · Solo local (sin nube)`
+        : `Granja ${payload.farmName} · Error al guardar en la nube`;
       saveFileName.textContent = label;
       saveFileName.title = label;
     }
@@ -164,6 +168,12 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
 // Programa un guardado automático (PUT) con pausa de 800 ms cuando ya existe una granja guardada.
 function scheduleFarmSync() {
   if (!state.farmToken) return;
+  if (saveFileName) {
+    const farmLabel = state.farmMeta.farmName || 'Mi Granja';
+    const label = `Granja ${farmLabel} · Guardando...`;
+    saveFileName.textContent = label;
+    saveFileName.title = label;
+  }
   clearTimeout(farmSyncTimer);
   farmSyncTimer = setTimeout(() => {
     saveCurrentFarmToApi({ isImport: false });
@@ -348,8 +358,9 @@ async function resetToFreeMode() {
   clearTimeout(farmSyncTimer);
   farmSessionVersion += 1;
   clearSeasonalFeedback();
+  let deletedInCloud = false;
   try {
-    await deleteSavedFarm();
+    deletedInCloud = await deleteSavedFarm();
   } catch (error) {
     console.error('No se pudo eliminar la granja en Atlas:', error);
     // Aun si falla la red, limpia el estado local para no dejar bloqueado al usuario.
@@ -390,8 +401,9 @@ async function resetToFreeMode() {
     farmDisplayName.title = '';
   }
   if (saveFileName) {
-    saveFileName.textContent = 'Sin partida cargada';
-    saveFileName.title = '';
+    const label = deletedInCloud ? 'Partida eliminada · Modo libre' : 'Sin partida cargada';
+    saveFileName.textContent = label;
+    saveFileName.title = deletedInCloud ? label : '';
   }
   clearSaveError();
   if (budgetInput) budgetInput.value = state.budget;

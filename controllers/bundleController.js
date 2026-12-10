@@ -15,7 +15,10 @@ export async function getBundles(req, res) {
       filter.room = room;
     }
 
-    const bundles = await Bundle.find(filter).sort({ bundleId: 1 }).lean();
+    const bundles = await Bundle.find(filter)
+      .select('-_id -createdAt -updatedAt')
+      .sort({ bundleId: 1 })
+      .lean();
     res.json(bundles);
   } catch (error) {
     console.error('Error al obtener los bundles:', error);
@@ -31,7 +34,9 @@ export async function getBundleById(req, res) {
       return res.status(400).json({ message: 'bundleId debe ser un numero entero' });
     }
 
-    const bundle = await Bundle.findOne({ bundleId: Number(req.params.bundleId) }).lean();
+    const bundle = await Bundle.findOne({ bundleId: Number(req.params.bundleId) })
+      .select('-_id -createdAt -updatedAt')
+      .lean();
 
     if (!bundle) {
       return res.status(404).json({ message: 'Bundle no encontrado' });

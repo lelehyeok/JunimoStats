@@ -37,6 +37,7 @@ export async function getVillagers(req, res) {
     }
 
     const villagers = await Villager.find(filter)
+      .select('-_id -createdAt -updatedAt -loveTags')
       .sort({ 'name.es': 1 })
       .collation({ locale: 'es' }) // ordena con las reglas del espanol (Ñ, acentos)
       .lean();
@@ -50,7 +51,9 @@ export async function getVillagers(req, res) {
 // GET /api/villagers/:key -> un aldeano por su clave del juego (ej. /api/villagers/Abigail)
 export async function getVillagerByKey(req, res) {
   try {
-    const villager = await Villager.findOne({ key: req.params.key }).lean();
+    const villager = await Villager.findOne({ key: req.params.key })
+      .select('-_id -createdAt -updatedAt -loveTags')
+      .lean();
 
     if (!villager) {
       return res.status(404).json({ message: 'Aldeano no encontrado' });
