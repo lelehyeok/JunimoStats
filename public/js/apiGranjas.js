@@ -148,8 +148,8 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
 
     if (saveFileName) {
       const label = isImport
-        ? `Granja ${saved.farmName} · Guardada en la nube ✓`
-        : `Granja ${saved.farmName} · Cambios guardados ✓`;
+        ? `Granja ${saved.farmName} · Guardada en la nube`
+        : `Granja ${saved.farmName} · Cambios guardados`;
       saveFileName.textContent = label;
       saveFileName.title = label;
     }
@@ -297,10 +297,11 @@ function applySavedFarm(farm) {
       if (processSelectSummary) processSelectSummary.value = state.processType;
       if (processSelectEcon) processSelectEcon.value = state.processType;
     }
-    state.fertilizer = FERTILIZER_SPEED_PCT[farm.simulations.fertilizer] !== undefined
+    state.fertilizer = isValidFertilizer(farm.simulations.fertilizer)
       ? farm.simulations.fertilizer
       : 'none';
     if (fertilizerSelect) fertilizerSelect.value = state.fertilizer;
+    state.activeCropsBySeason = createEmptyActiveCrops();
     if (farm.simulations.cropsBySeason) {
       ['spring', 'summer', 'fall', 'winter'].forEach((season) => {
         const list = farm.simulations.cropsBySeason[season];
@@ -385,6 +386,7 @@ async function resetToFreeMode() {
   };
   state.skillLevels = null;
   state.availableItems = null;
+  state.activeCropsBySeason = createDefaultActiveCrops();
   state.chestItems = ['Café', 'Amatista', 'Queso de cabra'];
   state.metVillagers = null;
   state.friendship = null;

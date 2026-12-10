@@ -269,9 +269,16 @@
                 <label for="econ-fertilizer">Fertilizante</label>
                 <select id="econ-fertilizer">
                   <option value="none">Sin fertilizante</option>
-                  <option value="speed_gro">Acelerador básico (+10% vel.)</option>
-                  <option value="deluxe_speed_gro">Acelerador deluxe (+25% vel.)</option>
-                  <option value="hyper_speed_gro">Hiperacelerador (+33% vel.)</option>
+                  <optgroup label="Aceleradores (velocidad)">
+                    <option value="speed_gro">Acelerador básico (+10% vel.)</option>
+                    <option value="deluxe_speed_gro">Acelerador deluxe (+25% vel.)</option>
+                    <option value="hyper_speed_gro">Hiperacelerador (+33% vel.)</option>
+                  </optgroup>
+                  <optgroup label="Fertilizantes (calidad en crudo)">
+                    <option value="basic_fertilizer">Fertilizante básico (calidad Nv. 1)</option>
+                    <option value="quality_fertilizer">Fertilizante de calidad (calidad Nv. 2)</option>
+                    <option value="deluxe_fertilizer">Fertilizante deluxe (hasta Iridio)</option>
+                  </optgroup>
                 </select>
               </div>
 

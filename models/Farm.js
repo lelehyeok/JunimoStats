@@ -2,7 +2,15 @@ import mongoose from 'mongoose';
 import { SEASONS } from './Crop.js';
 
 export const PROCESS_TYPES = ['raw', 'keg', 'jar'];
-export const FERTILIZER_TYPES = ['none', 'speed_gro', 'deluxe_speed_gro', 'hyper_speed_gro'];
+export const FERTILIZER_TYPES = [
+  'none',
+  'speed_gro',
+  'deluxe_speed_gro',
+  'hyper_speed_gro',
+  'basic_fertilizer',
+  'quality_fertilizer',
+  'deluxe_fertilizer',
+];
 export const WEATHERS = ['sunny', 'rainy'];
 
 export const PROFESSION_SLUGS = [

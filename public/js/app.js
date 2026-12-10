@@ -186,6 +186,8 @@ saveFileInput.addEventListener('change', (e) => {
       state.hasFriendshipBook = parseFriendshipBookSave(xml);
       const bookCheckbox = document.getElementById('calc-friendship-book');
       if (bookCheckbox) bookCheckbox.checked = state.hasFriendshipBook;
+      // Limpia los cultivos de ejemplo del modo libre para no mezclarlos con la partida real.
+      state.activeCropsBySeason = createEmptyActiveCrops();
       // Guarda metadatos del XML y persiste/actualiza la granja en /api/farms.
       state.farmMeta = {
         gameId: getXmlDirectChild(root, 'uniqueIDForThisGame')?.textContent?.trim() || null,
@@ -283,7 +285,7 @@ budgetInput.addEventListener('blur', () => {
 
 if (fertilizerSelect) {
   fertilizerSelect.addEventListener('change', (e) => {
-    state.fertilizer = FERTILIZER_SPEED_PCT[e.target.value] !== undefined ? e.target.value : 'none';
+    state.fertilizer = isValidFertilizer(e.target.value) ? e.target.value : 'none';
     renderEconomyTable();
     drawScatterChart();
     scheduleFarmSync();

@@ -29,7 +29,10 @@ function renderRelations() {
     resultsBox.innerHTML = errHtml;
     summaryBox.innerHTML = errHtml;
     const calcSelect = document.getElementById('calc-villager');
-    if (calcSelect) calcSelect.innerHTML = '<option value="">Sin datos de aldeanos</option>';
+    if (calcSelect) {
+      calcSelect.innerHTML = '<option value="">Sin datos de aldeanos</option>';
+      refreshIconSelect(calcSelect);
+    }
     const bdayBanner = document.getElementById('birthday-banner');
     if (bdayBanner) {
       bdayBanner.hidden = true;
@@ -116,6 +119,7 @@ function renderSharedTastes() {
       sharedGrid.innerHTML = '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
     }
     select.innerHTML = '<option value="">Sin datos de aldeanos</option>';
+    refreshIconSelect(select);
     return;
   }
 

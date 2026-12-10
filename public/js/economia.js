@@ -58,6 +58,41 @@ const FERTILIZER_SPEED_PCT = {
   hyper_speed_gro: 33
 };
 
+// Niveles de fertilizante de calidad en Stardew 1.6 (afectan probabilidades en venta cruda).
+const FERTILIZER_QUALITY_LEVEL = {
+  basic_fertilizer: 1,
+  quality_fertilizer: 2,
+  deluxe_fertilizer: 3
+};
+
+function isValidFertilizer(value) {
+  return FERTILIZER_SPEED_PCT[value] !== undefined || FERTILIZER_QUALITY_LEVEL[value] !== undefined;
+}
+
+// Nivel de Agricultura usado para calcular calidad esperada: el de la partida si existe,
+// o inferido de las profesiones elegidas en modo libre.
+function getEffectiveFarmingLevel() {
+  if (state.skillLevels && typeof state.skillLevels.farming === 'number') {
+    return Math.max(0, state.skillLevels.farming);
+  }
+  if (state.skills.farming.lv10) return 10;
+  if (state.skills.farming.lv5) return 5;
+  return 0;
+}
+
+// Probabilidades oficiales de calidad de cosecha (Stardew Valley 1.6, Crop.cs).
+function getQualityProbabilities(farmingLevel, fertQualityLevel) {
+  const chanceGold = 0.2 * (farmingLevel / 10) + 0.2 * fertQualityLevel * ((farmingLevel + 2) / 12) + 0.01;
+  const chanceSilver = Math.min(0.75, chanceGold * 2);
+  const pIridium = fertQualityLevel >= 3 ? Math.min(1, Math.max(0, chanceGold / 2)) : 0;
+  const remAfterIridium = 1 - pIridium;
+  const pGold = remAfterIridium * Math.min(1, Math.max(0, chanceGold));
+  const remAfterGold = remAfterIridium - pGold;
+  const pSilver = fertQualityLevel >= 3 ? remAfterGold : remAfterGold * Math.min(1, Math.max(0, chanceSilver));
+  const pNormal = Math.max(0, 1 - pIridium - pGold - pSilver);
+  return { pNormal, pSilver, pGold, pIridium };
+}
+
 const OUTDOOR_SEASONS = ['spring', 'summer', 'fall'];
 
 // Calcula los días disponibles para un cultivo incluyendo estaciones exteriores consecutivas
@@ -90,7 +125,24 @@ function calcCropMetrics(crop, qty) {
   const daysSaved = totalSpeedPct > 0 ? Math.ceil((crop.growDays * totalSpeedPct) / 100) : 0;
   const effectiveGrow = Math.max(1, crop.growDays - daysSaved);
 
-  const unitSell = calcUnitSellPrice(crop, 0);
+  const normalUnitSell = calcUnitSellPrice(crop, 0);
+  const fertQualityLevel = FERTILIZER_QUALITY_LEVEL[state.fertilizer] || 0;
+  let unitSell = normalUnitSell;
+  let revenuePerHarvest = normalUnitSell * crop.yieldPerHarvest;
+
+  // Con fertilizantes de calidad, calcula el valor promedio esperado según nivel de Agricultura.
+  // En cultivos con cosecha múltiple (ej. Grano de café x4), solo la primera unidad recibe bono de calidad.
+  if (fertQualityLevel > 0) {
+    const probs = getQualityProbabilities(getEffectiveFarmingLevel(), fertQualityLevel);
+    const expectedFirstUnit =
+      probs.pNormal * normalUnitSell +
+      probs.pSilver * calcUnitSellPrice(crop, 1) +
+      probs.pGold * calcUnitSellPrice(crop, 2) +
+      probs.pIridium * calcUnitSellPrice(crop, 4);
+    unitSell = Math.round(expectedFirstUnit);
+    revenuePerHarvest = expectedFirstUnit + (crop.yieldPerHarvest - 1) * normalUnitSell;
+  }
+
   const { daysRemaining, extraSeasons, lastSeason } = getCropDaysWindow(crop);
   const canHarvest = daysRemaining >= effectiveGrow;
   const harvests = canHarvest
@@ -98,7 +150,7 @@ function calcCropMetrics(crop, qty) {
     : 0;
 
   const totalCost = crop.seedCost * qty;
-  const totalRevenue = unitSell * harvests * crop.yieldPerHarvest * qty;
+  const totalRevenue = Math.round(revenuePerHarvest * harvests * qty);
   const totalProfit = canHarvest ? totalRevenue - totalCost : -totalCost;
 
   // Días reales que ocupa el cultivo: días de crecimiento en cosecha única; hasta la última cosecha en rebrote.
@@ -106,7 +158,7 @@ function calcCropMetrics(crop, qty) {
     ? (crop.regrow > 0 ? effectiveGrow + (harvests - 1) * crop.regrow : effectiveGrow)
     : 1;
   const profitPerDay = canHarvest
-    ? Number(((unitSell * harvests * crop.yieldPerHarvest - crop.seedCost) / daysOccupied).toFixed(1))
+    ? Number(((revenuePerHarvest * harvests - crop.seedCost) / daysOccupied).toFixed(1))
     : 0;
   const lastDayToPlant = 28 - effectiveGrow;
   const lastDayLabel = extraSeasons > 0
@@ -131,8 +183,9 @@ function populateCropSelect() {
   const select = document.getElementById('crop-select');
   const allowed = getSeasonCrops(state.season); // Cultivos de la estación, desde la API
   select.innerHTML = allowed
-    .map((c) => `<option value="${c.id}">${c.name} (${c.seedCost}g · ${c.growDays}d)</option>`)
+    .map((c) => `<option value="${c.id}" data-icon="${getCropIconUrl(c)}">${c.name} (${c.seedCost}g · ${c.growDays}d)</option>`)
     .join('');
+  refreshIconSelect(select);
 }
 
 function renderEconomyTable() {
@@ -161,16 +214,31 @@ function renderEconomyTable() {
     // Mensaje especial en invierno, porque casi no hay semillas que comprar con oro.
     const emptyMessage = state.season === 'winter'
       ? 'En invierno casi no hay semillas que comprar con oro (solo el higo chumbo); las demás se consiguen por trueque.'
-      : 'No hay cultivos agregados para esta estación.';
+      : 'No hay cultivos agregados para esta estación. Agrega semillas arriba para simular tu inversión.';
     tbody.innerHTML = `<tr><td colspan="9">${emptyMessage}</td></tr>`;
     if (budgetBar) budgetBar.hidden = true;
     const kpiCrop = document.getElementById('kpi-best-crop');
     const kpiCropSub = document.getElementById('kpi-best-crop-sub');
-    if (kpiCrop) kpiCrop.textContent = '—';
-    if (kpiCropSub) {
-      kpiCropSub.textContent = state.season === 'winter'
-        ? 'Sin cultivos de invierno en simulación'
-        : 'Sin cultivos en simulación';
+    // Si la tabla está vacía (ej. partida recién cargada), recomienda el mejor cultivo viable del catálogo.
+    let bestCatalogCrop = null;
+    catalog.forEach((crop) => {
+      const m = calcCropMetrics(crop, 1);
+      if (m.canHarvest && (!bestCatalogCrop || m.profitPerDay > bestCatalogCrop.profitPerDay)) {
+        bestCatalogCrop = { name: crop.name, seedCost: crop.seedCost, profitPerDay: m.profitPerDay };
+      }
+    });
+    if (bestCatalogCrop) {
+      if (kpiCrop) kpiCrop.textContent = bestCatalogCrop.name;
+      if (kpiCropSub) {
+        kpiCropSub.textContent = `${bestCatalogCrop.profitPerDay}g/día · Semilla: ${bestCatalogCrop.seedCost}g `;
+      }
+    } else {
+      if (kpiCrop) kpiCrop.textContent = '—';
+      if (kpiCropSub) {
+        kpiCropSub.textContent = state.season === 'winter'
+          ? 'Sin cultivos de invierno viables hoy'
+          : 'Ningún cultivo alcanza a cosecharse';
+      }
     }
     return;
   }

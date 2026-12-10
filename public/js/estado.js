@@ -20,6 +20,20 @@ const SEASON_NAMES = {
 let cropsCatalog = [];
 let cropsLoadFailed = false;
 
+const CROP_ICON_FILES_NO_PREFIX = new Set(['Cactus_Fruit', 'Corn', 'Grape', 'Radish']);
+
+function getCropIconUrl(crop) {
+  if (!crop || !crop.nameEn) return '';
+  const slug = crop.nameEn.trim().replace(/\s+/g, '_');
+  const file = CROP_ICON_FILES_NO_PREFIX.has(slug) ? `${slug}.png` : `36px-${slug}.png`;
+  return `assets/img/${file}`;
+}
+
+function getVillagerIconUrl(villager) {
+  if (!villager || !villager.key) return '';
+  return `assets/img/${villager.key}_Icon.png`;
+}
+
 // Traduce un cultivo de la API a la forma que usa el resto del código (el -1 de rebrote pasa a 0).
 function adaptCrop(apiCrop) {
   const typeByCategory = { '-75': 'veg', '-79': 'fruit', '-80': 'flower' };
@@ -27,6 +41,7 @@ function adaptCrop(apiCrop) {
     id: apiCrop.seedId,
     harvestItemId: apiCrop.harvestItemId,
     name: apiCrop.name.es,
+    nameEn: apiCrop.name.en || '',
     seedCost: apiCrop.seedPrice,
     sellPrice: apiCrop.basePrice,
     growDays: apiCrop.growthDays,
@@ -100,6 +115,193 @@ function normalizeText(text) {
   return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
+// Combobox visual con íconos pixel-art sincronizado con el <select> real (cultivos y aldeanos).
+const iconSelectRegistry = new WeakMap();
+let iconSelectGlobalListenersAttached = false;
+
+function closeAllIconSelects(exceptWrap = null) {
+  if (typeof document.querySelectorAll !== 'function') return;
+  document.querySelectorAll('.icon-select-wrap.is-open').forEach((wrap) => {
+    if (wrap === exceptWrap) return;
+    wrap.classList.remove('is-open');
+    const menu = wrap.querySelector('.icon-select-menu');
+    const trigger = wrap.querySelector('.icon-select-trigger');
+    if (menu) menu.hidden = true;
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  });
+}
+
+function initIconSelect(selectEl) {
+  if (
+    !selectEl ||
+    !selectEl.parentNode ||
+    typeof selectEl.insertAdjacentElement !== 'function' ||
+    typeof document.createElement !== 'function'
+  ) {
+    return null;
+  }
+  if (iconSelectRegistry.has(selectEl)) return iconSelectRegistry.get(selectEl);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'icon-select-wrap';
+  selectEl.parentNode.insertBefore(wrap, selectEl);
+  wrap.appendChild(selectEl);
+  selectEl.classList.add('icon-select-native');
+  selectEl.tabIndex = -1;
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'icon-select-trigger';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+
+  const triggerImg = document.createElement('img');
+  triggerImg.className = 'icon-select-img';
+  triggerImg.alt = '';
+  triggerImg.width = 22;
+  triggerImg.height = 22;
+  triggerImg.hidden = true;
+  triggerImg.addEventListener('error', () => { triggerImg.hidden = true; });
+
+  const triggerLabel = document.createElement('span');
+  triggerLabel.className = 'icon-select-label';
+
+  const triggerArrow = document.createElement('span');
+  triggerArrow.className = 'icon-select-arrow';
+  triggerArrow.setAttribute('aria-hidden', 'true');
+  triggerArrow.textContent = '▾';
+
+  trigger.appendChild(triggerImg);
+  trigger.appendChild(triggerLabel);
+  trigger.appendChild(triggerArrow);
+
+  const menu = document.createElement('ul');
+  menu.className = 'icon-select-menu';
+  menu.setAttribute('role', 'listbox');
+  menu.hidden = true;
+
+  wrap.appendChild(trigger);
+  wrap.appendChild(menu);
+
+  const setOpen = (open) => {
+    if (open) closeAllIconSelects(wrap);
+    wrap.classList.toggle('is-open', open);
+    menu.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const selectedItem = menu.querySelector('.icon-select-option.is-selected');
+      if (selectedItem && typeof selectedItem.scrollIntoView === 'function') {
+        selectedItem.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  };
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setOpen(menu.hidden);
+  });
+
+  trigger.addEventListener('keydown', (e) => {
+    const opts = [...selectEl.options];
+    if (opts.length === 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      const curIdx = Math.max(0, opts.findIndex((o) => o.value === selectEl.value));
+      const nextIdx = (curIdx + delta + opts.length) % opts.length;
+      selectEl.value = opts[nextIdx].value;
+      selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      refreshIconSelect(selectEl);
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+    }
+  });
+
+  // Permite que hacer clic en el <label for="..."> abra o enfoque el combobox visual.
+  if (selectEl.id && typeof document.querySelector === 'function') {
+    const labelEl = document.querySelector(`label[for="${selectEl.id}"]`);
+    if (labelEl) {
+      labelEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        trigger.focus();
+        setOpen(menu.hidden);
+      });
+    }
+  }
+
+  selectEl.addEventListener('change', () => refreshIconSelect(selectEl));
+
+  if (!iconSelectGlobalListenersAttached) {
+    iconSelectGlobalListenersAttached = true;
+    document.addEventListener('click', () => closeAllIconSelects());
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeAllIconSelects();
+    });
+  }
+
+  const entry = { wrap, trigger, triggerImg, triggerLabel, menu, setOpen };
+  iconSelectRegistry.set(selectEl, entry);
+  return entry;
+}
+
+function refreshIconSelect(selectEl) {
+  const entry = initIconSelect(selectEl);
+  if (!entry) return;
+
+  const options = [...selectEl.options];
+  const selectedOpt = options.find((o) => o.value === selectEl.value) || options[0] || null;
+  const selectedIcon = selectedOpt && selectedOpt.dataset ? selectedOpt.dataset.icon : '';
+
+  entry.triggerLabel.textContent = selectedOpt ? selectedOpt.textContent : '';
+  if (selectedIcon) {
+    entry.triggerImg.src = selectedIcon;
+    entry.triggerImg.hidden = false;
+  } else {
+    entry.triggerImg.hidden = true;
+  }
+
+  entry.menu.innerHTML = '';
+  options.forEach((opt) => {
+    const li = document.createElement('li');
+    li.className = 'icon-select-option';
+    li.setAttribute('role', 'option');
+    const isSelected = selectedOpt && opt.value === selectedOpt.value;
+    li.classList.toggle('is-selected', Boolean(isSelected));
+    li.setAttribute('aria-selected', String(Boolean(isSelected)));
+
+    const iconUrl = opt.dataset ? opt.dataset.icon : '';
+    if (iconUrl) {
+      const img = document.createElement('img');
+      img.className = 'icon-select-img';
+      img.src = iconUrl;
+      img.alt = '';
+      img.width = 22;
+      img.height = 22;
+      img.loading = 'lazy';
+      img.addEventListener('error', () => { img.hidden = true; });
+      li.appendChild(img);
+    }
+
+    const span = document.createElement('span');
+    span.textContent = opt.textContent;
+    li.appendChild(span);
+
+    li.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const changed = selectEl.value !== opt.value;
+      selectEl.value = opt.value;
+      entry.setOpen(false);
+      refreshIconSelect(selectEl);
+      if (changed) {
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      entry.trigger.focus();
+    });
+
+    entry.menu.appendChild(li);
+  });
+}
+
 // Llena con los aldeanos visibles el selector de la calculadora de corazones y el
 // de la red de gustos compartidos.
 function populateVillagerSelect() {
@@ -108,11 +310,12 @@ function populateVillagerSelect() {
     if (!select) return;
     const previous = select.value;
     select.innerHTML = getVisibleVillagers().map((v) => `
-      <option value="${v.key}">${v.name} (Cumple: ${SEASON_NAMES[v.birthday.season]} ${v.birthday.day})</option>
+      <option value="${v.key}" data-icon="${getVillagerIconUrl(v)}">${v.name} (Cumple: ${SEASON_NAMES[v.birthday.season]} ${v.birthday.day})</option>
     `).join('');
     if ([...select.options].some((option) => option.value === previous)) {
       select.value = previous; // conserva la elección si el aldeano sigue en la lista
     }
+    refreshIconSelect(select);
   });
 }
 
@@ -381,6 +584,31 @@ const SKILLS_TREE = [
     ]
   }
 ];
+// Cultivos de ejemplo para el modo libre (IDs reales de semilla de la API).
+function createDefaultActiveCrops() {
+  return {
+    spring: [
+      { id: '472', qty: 30 }, // Chirivía
+      { id: '474', qty: 15 }, // Coliflor
+      { id: '745', qty: 20 }  // Fresa
+    ],
+    summer: [
+      { id: '479', qty: 20 }, // Melón
+      { id: '481', qty: 25 }, // Arándano
+      { id: '486', qty: 10 }  // Carambola
+    ],
+    fall: [
+      { id: '490', qty: 25 }, // Calabaza
+      { id: '493', qty: 20 }  // Grosella
+    ],
+    winter: []
+  };
+}
+
+function createEmptyActiveCrops() {
+  return { spring: [], summer: [], fall: [], winter: [] };
+}
+
 // =========================================
 // ESTADO DE LA APLICACIÓN
 // =========================================
@@ -404,25 +632,8 @@ const state = {
   // Objetos vanilla en cofres y nevera agrupados por { itemId, quality, quantity } (null = sin partida).
   availableItems: null,
 
-  // Los cultivos de ejemplo usan los IDs reales de semilla de la API. Invierno
-  // empieza vacío porque casi no hay semillas que se compren con oro.
-  activeCropsBySeason: {
-    spring: [
-      { id: '472', qty: 30 }, // Chirivía
-      { id: '474', qty: 15 }, // Coliflor
-      { id: '745', qty: 20 }  // Fresa
-    ],
-    summer: [
-      { id: '479', qty: 20 }, // Melón
-      { id: '481', qty: 25 }, // Arándano
-      { id: '486', qty: 10 }  // Carambola
-    ],
-    fall: [
-      { id: '490', qty: 25 }, // Calabaza
-      { id: '493', qty: 20 }  // Grosella
-    ],
-    winter: []
-  },
+  // En modo libre inicia con ejemplos; al cargar una partida XML arranca vacío para simular desde hoy.
+  activeCropsBySeason: createDefaultActiveCrops(),
   chestItems: ['Café', 'Amatista', 'Queso de cabra'],
   // Claves de los aldeanos que la partida cargada dice que ya conoces
   // (null = no hay partida cargada, no se filtra nada).
