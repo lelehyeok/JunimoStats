@@ -132,6 +132,7 @@ body {
 .save-help-tab:focus-visible,
 .seasonal-undo-btn:focus-visible,
 .icon-select-trigger:focus-visible,
+.lang-switcher select:focus-visible,
 input:focus-visible,
 select:focus-visible,
 #save-file-input:focus-visible + .upload-trigger {
@@ -156,6 +157,39 @@ select:focus-visible,
   display: flex;
   gap: 0.35rem;
   align-items: flex-end;
+}
+
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  background: var(--parchment);
+  color: var(--text-main);
+  border: 3px solid var(--wood-dark);
+  border-radius: 6px;
+  box-shadow: inset 2px 2px 0 var(--wood-light), inset -2px -2px 0 var(--wood-mid);
+  padding: 0.25rem 0.5rem;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+.lang-switcher-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #5b2b10;
+}
+
+.lang-switcher select {
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  font-family: var(--font-pixel);
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 0.05rem 0.15rem;
+  cursor: pointer;
 }
 
 .stardew-tab {
@@ -310,7 +344,7 @@ select:focus-visible,
 .farm-stats-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: 0.6rem;
   font-family: var(--font-pixel);
   font-size: 1.35rem;
@@ -338,6 +372,27 @@ select:focus-visible,
   font-family: var(--font-pixel);
   font-size: 1.25rem;
   padding: 0.12rem 0.4rem;
+}
+
+.stat-line input,
+.stat-line select {
+  height: 34px;
+  min-block-size: 0;
+  line-height: 1;
+}
+
+.form-field input:not([type="checkbox"]):not([type="radio"]),
+.form-field select:not(.icon-select-native) {
+  height: 36px;
+  min-block-size: 0;
+  line-height: 1;
+}
+
+.form-field select:not(.icon-select-native) {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stat-line input[type="number"] {
@@ -368,6 +423,7 @@ select:focus-visible,
 .upload-trigger {
   display: inline-flex;
   align-items: center;
+  height: 100%;
   gap: 0.45rem;
   padding: 0.35rem 0.85rem;
   background: var(--accent);
@@ -727,6 +783,15 @@ select:focus-visible,
   gap: 0.85rem;
 }
 
+.crop-adder-form .wood-btn-inline {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .form-field {
   display: flex;
   flex-direction: column;
@@ -763,7 +828,7 @@ select:focus-visible,
 
 .icon-select-trigger {
   width: 100%;
-  min-height: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   gap: 0.45rem;
@@ -772,6 +837,7 @@ select:focus-visible,
   color: var(--text-main);
   font-family: var(--font-pixel);
   font-size: 1.25rem;
+  line-height: 1;
   padding: 0.14rem 0.5rem;
   cursor: pointer;
   text-align: left;
@@ -2006,6 +2072,7 @@ select option:checked {
   }
   
   .tab-nav {
+    min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
@@ -2046,6 +2113,16 @@ select option:checked {
   .stardew-tab {
     font-size: 1.2rem;
     padding: 0.45rem 0.75rem 0.6rem;
+  }
+
+  .lang-switcher {
+    padding: 0.2rem 0.4rem;
+    margin-bottom: 5px;
+    gap: 0.25rem;
+  }
+
+  .lang-switcher select {
+    font-size: 1.05rem;
   }
 
   .wood-frame {

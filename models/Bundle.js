@@ -38,6 +38,8 @@ const bundleItemSchema = new mongoose.Schema(
     // textos escritos a mano en scripts/bundleEditorial.js
     note: { type: String, default: null, trim: true },
     deps: { type: [String], default: [] },
+    noteEn: { type: String, default: null, trim: true },
+    depsEn: { type: [String], default: [] },
   },
   { _id: false }
 );
@@ -57,6 +59,8 @@ const bundleSchema = new mongoose.Schema(
     goldCost: { type: Number, default: null, min: 1 }, // solo la Caja fuerte; items queda vacio
     note: { type: String, default: null, trim: true },
     deps: { type: [String], default: [] },
+    noteEn: { type: String, default: null, trim: true },
+    depsEn: { type: [String], default: [] },
 
     items: { type: [bundleItemSchema], default: [] },
   },

@@ -5,6 +5,33 @@ const SEASON_NAMES = {
   winter: 'Invierno'
 };
 
+const SEASON_NAMES_BY_LANG = {
+  es: SEASON_NAMES,
+  en: {
+    spring: 'Spring',
+    summer: 'Summer',
+    fall: 'Fall',
+    winter: 'Winter'
+  }
+};
+
+function getSeasonName(season) {
+  const lang = getLang();
+  const map = Object.hasOwn(SEASON_NAMES_BY_LANG, lang) ? SEASON_NAMES_BY_LANG[lang] : SEASON_NAMES_BY_LANG.es;
+  return typeof season === 'string' && Object.hasOwn(map, season) ? map[season] : '';
+}
+
+function toLocalizedNameObj(nameField, fallback = '') {
+  if (nameField && typeof nameField === 'object') {
+    return {
+      es: typeof nameField.es === 'string' ? nameField.es : fallback,
+      en: typeof nameField.en === 'string' ? nameField.en : ''
+    };
+  }
+  const text = typeof nameField === 'string' ? nameField : fallback;
+  return { es: text, en: '' };
+}
+
 let cropsCatalog = [];
 let cropsLoadFailed = false;
 
@@ -23,13 +50,20 @@ function getVillagerIconUrl(villager) {
   return `assets/img/${villager.key}_Icon.png`;
 }
 
+function getCropName(crop) {
+  if (!crop) return '';
+  return pickLocalized(crop.nameLocalized, crop.name || crop.nameEn || '');
+}
+
 function adaptCrop(apiCrop) {
   const typeByCategory = { '-75': 'veg', '-79': 'fruit', '-80': 'flower' };
+  const nameLocalized = toLocalizedNameObj(apiCrop.name);
   return {
     id: apiCrop.seedId,
     harvestItemId: apiCrop.harvestItemId,
-    name: apiCrop.name.es,
-    nameEn: apiCrop.name.en || '',
+    nameLocalized,
+    name: pickLocalized(nameLocalized, apiCrop.name?.en || ''),
+    nameEn: nameLocalized.en || '',
     seedCost: apiCrop.seedPrice,
     sellPrice: apiCrop.basePrice,
     growDays: apiCrop.growthDays,
@@ -48,7 +82,7 @@ async function loadCrops() {
   cropsCatalog = apiCrops
     .filter((c) => c.seedPrice !== null)
     .map(adaptCrop)
-    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    .sort((a, b) => a.name.localeCompare(b.name, getLang()));
   cropsLoadFailed = false;
 }
 
@@ -63,22 +97,34 @@ let villagersLoadFailed = false;
 const UNIVERSAL_LOVE_IDS = new Set(['74', '446', '797', '373', '279']);
 
 function adaptVillager(apiVillager) {
+  const nameLocalized = toLocalizedNameObj(apiVillager.name, apiVillager.key || '');
   return {
     key: apiVillager.key,
-    name: apiVillager.name.es,
+    nameLocalized,
+    name: pickLocalized(nameLocalized, apiVillager.key || ''),
     birthday: apiVillager.birthday,
     socialTab: apiVillager.socialTab,
     canBeRomanced: apiVillager.canBeRomanced,
-    loves: apiVillager.loves.map((gift) => ({ itemId: gift.itemId, name: gift.name.es }))
+    loves: apiVillager.loves.map((gift) => {
+      const giftNameLocalized = toLocalizedNameObj(gift.name);
+      return {
+        itemId: gift.itemId,
+        nameLocalized: giftNameLocalized,
+        name: pickLocalized(giftNameLocalized)
+      };
+    })
   };
 }
 
 async function loadVillagers() {
-  const response = await fetch('/api/villagers'); // /api/villagers ya ordena con collation 'es'
+  const response = await fetch('/api/villagers');
   if (!response.ok) throw new Error(`La API respondió ${response.status}`);
   const apiVillagers = await response.json();
-  villagers = apiVillagers.map(adaptVillager);
+  villagers = apiVillagers
+    .map(adaptVillager)
+    .sort((a, b) => a.name.localeCompare(b.name, getLang()));
   villagersLoadFailed = false;
+  populateGiftOptions();
   if (state.availableItems !== null) syncChestGiftTagsFromSave();
 }
 
@@ -298,9 +344,14 @@ function populateVillagerSelect() {
     if (!select) return;
     const previous = select.value;
     select.innerHTML = getVisibleVillagers().map((v) => {
-      const seasonLabel = Object.hasOwn(SEASON_NAMES, v.birthday.season) ? SEASON_NAMES[v.birthday.season] : '';
+      const seasonLabel = getSeasonName(v.birthday.season);
+      const labelText = t('rel.villagerOptionBday', {
+        name: v.name,
+        season: seasonLabel,
+        day: v.birthday.day
+      });
       return `
-      <option value="${escapeHtml(v.key)}" data-icon="${escapeHtml(getVillagerIconUrl(v))}">${escapeHtml(v.name)} (Cumple: ${escapeHtml(seasonLabel)} ${v.birthday.day})</option>
+      <option value="${escapeHtml(v.key)}" data-icon="${escapeHtml(getVillagerIconUrl(v))}">${escapeHtml(labelText)}</option>
     `;
     }).join('');
     if ([...select.options].some((option) => option.value === previous)) {
@@ -311,13 +362,93 @@ function populateVillagerSelect() {
 }
 
 let validGiftNameByNorm = new Map();
+let giftCatalogByItemId = new Map();
+let giftItemIdByNormName = new Map();
 
 function populateGiftOptions() {
-  const names = [...new Set(villagers.flatMap((v) => v.loves.map((gift) => gift.name)))]
-    .sort((a, b) => a.localeCompare(b, 'es'));
-  validGiftNameByNorm = new Map(names.map((name) => [normalizeText(name), name]));
-  document.getElementById('gift-options').innerHTML =
-    names.map((name) => `<option value="${escapeHtml(name)}"></option>`).join('');
+  giftCatalogByItemId = new Map();
+  giftItemIdByNormName = new Map();
+  validGiftNameByNorm = new Map();
+
+  const activeNames = new Set();
+  villagers.forEach((v) => {
+    (v.loves || []).forEach((gift) => {
+      const nameObj = gift.nameLocalized || toLocalizedNameObj(gift.name);
+      const activeName = pickLocalized(nameObj, gift.name || '');
+      if (activeName) activeNames.add(activeName);
+
+      const itemId = gift.itemId !== undefined && gift.itemId !== null && String(gift.itemId) !== ''
+        ? String(gift.itemId)
+        : null;
+      if (itemId) {
+        if (!giftCatalogByItemId.has(itemId)) {
+          giftCatalogByItemId.set(itemId, {
+            es: nameObj.es || activeName,
+            en: nameObj.en || ''
+          });
+        } else {
+          const existing = giftCatalogByItemId.get(itemId);
+          if (!existing.es && nameObj.es) existing.es = nameObj.es;
+          if (!existing.en && nameObj.en) existing.en = nameObj.en;
+        }
+      }
+
+      [nameObj.es, nameObj.en, gift.name].forEach((candidate) => {
+        if (typeof candidate !== 'string' || !candidate.trim()) return;
+        const norm = normalizeText(candidate.trim());
+        if (!norm) return;
+        if (itemId && !giftItemIdByNormName.has(norm)) {
+          giftItemIdByNormName.set(norm, itemId);
+        }
+        if (activeName && !validGiftNameByNorm.has(norm)) {
+          validGiftNameByNorm.set(norm, activeName);
+        }
+      });
+    });
+  });
+
+  const sortedNames = [...activeNames].sort((a, b) => a.localeCompare(b, getLang()));
+  const datalist = document.getElementById('gift-options');
+  if (datalist) {
+    datalist.innerHTML = sortedNames
+      .map((name) => `<option value="${escapeHtml(name)}"></option>`)
+      .join('');
+  }
+}
+
+function lookupGiftEntry(rawText) {
+  if (typeof rawText !== 'string') return null;
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+  const norm = normalizeText(trimmed);
+  if (!norm) return null;
+  const itemId = giftItemIdByNormName.has(norm) ? giftItemIdByNormName.get(norm) : null;
+  if (itemId && giftCatalogByItemId.has(itemId)) {
+    return {
+      itemId,
+      displayName: pickLocalized(giftCatalogByItemId.get(itemId), trimmed)
+    };
+  }
+  if (validGiftNameByNorm.has(norm)) {
+    return {
+      itemId,
+      displayName: validGiftNameByNorm.get(norm)
+    };
+  }
+  return null;
+}
+
+function resolveGiftItemId(name) {
+  return lookupGiftEntry(name)?.itemId ?? null;
+}
+
+function resolveGiftDisplayName(name) {
+  if (typeof name !== 'string') return '';
+  return lookupGiftEntry(name)?.displayName ?? name;
+}
+
+function resolveGiftInput(rawText) {
+  return lookupGiftEntry(rawText);
 }
 
 let bundlesCatalog = [];
@@ -333,60 +464,112 @@ const CC_AREA_ROOMS = ['Pantry', 'Crafts Room', 'Fish Tank', 'Boiler Room', 'Vau
 
 // códigos de calidad del XML (0 normal no lleva etiqueta)
 const QUALITY_LABELS = { 1: 'plata', 2: 'oro', 4: 'iridio' };
+const QUALITY_KEYS = { 1: 'cc.qualitySilver', 2: 'cc.qualityGold', 4: 'cc.qualityIridium' };
+
+function getQualityLabel(quality) {
+  const num = Number(quality);
+  if (!Object.hasOwn(QUALITY_KEYS, num)) return '';
+  return t(QUALITY_KEYS[num]);
+}
+
+function getDefaultCcRowNote(row) {
+  if (row.isGold) {
+    return t('cc.deliverGold', { gold: formatNumber(row.goldCost) });
+  }
+  const quality = getQualityLabel(row.minQuality);
+  const qualityText = quality ? t('cc.minQuality', { quality }) : '';
+  return [t('cc.quantityLabel', { count: row.quantity }), qualityText].filter(Boolean).join(' · ');
+}
+
+function applyLocalizedCcRowFields(row) {
+  const bundleName = pickLocalized(row.bundleLocalized, row.bundle || '');
+  const roomName = pickLocalized(row.roomNameLocalized, row.room);
+  const roomReward = pickLocalized(row.roomRewardLocalized, row.room);
+  const reward = row.rewardLocalized
+    ? (() => {
+        const base = pickLocalized(row.rewardLocalized, '');
+        return row.rewardQuantity > 1 ? `${base} (x${row.rewardQuantity})` : base;
+      })()
+    : pickLocalized(row.roomRewardLocalized, t('cc.noReward'));
+
+  row.bundle = bundleName;
+  row.roomName = roomName;
+  row.roomReward = roomReward;
+  row.reward = reward;
+
+  if (row.isGold) {
+    row.name = bundleName;
+  } else {
+    const itemName = pickLocalized(row.itemNameLocalized, row.name || '');
+    row.name = row.quantity > 1 ? `${itemName} (x${row.quantity})` : itemName;
+  }
+
+  row.note = pickLocalized(row.noteLocalized, getDefaultCcRowNote(row));
+  row.deps = pickLocalizedList(row.depsLocalized);
+  return row;
+}
 
 // aplana a 1 fila por ítem con id "bundleId:índice" (Crafts Room/17 repite 388); Vault va en 1 fila de oro
 function adaptBundleList(bundlesList) {
   const rows = [];
   bundlesList.forEach((bundle) => {
-    const rewardName = bundle.reward
-      ? (bundle.reward.quantity > 1 ? `${bundle.reward.name.es} (x${bundle.reward.quantity})` : bundle.reward.name.es)
-      : (bundle.roomReward?.es || 'Sin recompensa');
+    const bundleLocalized = toLocalizedNameObj(bundle.name);
+    const roomNameLocalized = toLocalizedNameObj(bundle.roomName, bundle.room);
+    const roomRewardLocalized = bundle.roomReward
+      ? toLocalizedNameObj(bundle.roomReward, '')
+      : null;
+    const rewardLocalized = bundle.reward ? toLocalizedNameObj(bundle.reward.name) : null;
+    const rewardQuantity = bundle.reward ? (bundle.reward.quantity || 1) : 1;
+
     const common = {
       bundleId: bundle.bundleId,
-      bundle: bundle.name.es,
+      bundleLocalized,
       room: bundle.room,
-      roomName: bundle.roomName?.es || bundle.room,
-      roomReward: bundle.roomReward?.es || bundle.room,
-      reward: rewardName,
+      roomNameLocalized,
+      roomRewardLocalized,
+      rewardLocalized,
+      rewardQuantity,
       minRequired: bundle.minRequired, // null = entregar todos
       done: false,
       lockedFromSave: false // true si ya venía entregado en el XML
     };
 
     if (bundle.goldCost !== null) {
-      rows.push({
+      rows.push(applyLocalizedCcRowFields({
         ...common,
         id: `${bundle.bundleId}:oro`,
         itemId: '-1',
-        name: bundle.name.es,
         isGold: true,
         goldCost: bundle.goldCost,
         quantity: 1,
         minQuality: 0,
         seasons: [],
-        note: bundle.note || `Entregar ${bundle.goldCost.toLocaleString('es')} de oro`,
-        deps: Array.isArray(bundle.deps) ? bundle.deps : []
-      });
+        noteLocalized: { es: bundle.note ?? null, en: bundle.noteEn ?? null },
+        depsLocalized: {
+          es: Array.isArray(bundle.deps) ? bundle.deps : [],
+          en: Array.isArray(bundle.depsEn) ? bundle.depsEn : []
+        }
+      }));
       return;
     }
 
     bundle.items.forEach((item, index) => {
-      const id = `${bundle.bundleId}:${index}`;
-      const quality = QUALITY_LABELS[item.minQuality] ? `Calidad ${QUALITY_LABELS[item.minQuality]} o superior` : '';
-      const defaultNote = [`Cantidad: ${item.quantity}`, quality].filter(Boolean).join(' · ');
-      rows.push({
+      rows.push(applyLocalizedCcRowFields({
         ...common,
-        id,
+        id: `${bundle.bundleId}:${index}`,
         itemId: item.itemId,
-        name: item.quantity > 1 ? `${item.name.es} (x${item.quantity})` : item.name.es,
+        itemNameLocalized: toLocalizedNameObj(item.name),
         isGold: false,
         goldCost: null,
         quantity: item.quantity || 1,
         minQuality: item.minQuality || 0,
         seasons: item.seasons, // [] = cualquier estación
-        note: item.note || defaultNote,
-        deps: Array.isArray(item.deps) ? item.deps : []
-      });
+        noteLocalized: { es: item.note ?? null, en: item.noteEn ?? null },
+        depsLocalized: {
+          es: Array.isArray(item.deps) ? item.deps : [],
+          en: Array.isArray(item.depsEn) ? item.depsEn : []
+        }
+      }));
     });
   });
   return rows;
@@ -456,113 +639,320 @@ const PROFESSION_META_BY_SLUG = Object.fromEntries(
   Object.values(PROFESSION_BY_ID).map((p) => [p.id, { skill: p.skill, tier: p.tier }])
 );
 
-const SKILLS_TREE = [
+const SKILLS_DATA = [
   {
     key: 'farming',
-    label: 'Agricultura',
+    label: { es: 'Agricultura', en: 'Farming' },
     icon: 'assets/img/Farming_Skill_Icon.png',
     branches: [
       {
-        lv5: { id: 'rancher', name: 'Ganadero', desc: 'Nv. 5 · +20% productos animales' },
+        lv5: {
+          id: 'rancher',
+          name: { es: 'Ganadero', en: 'Rancher' },
+          desc: { es: 'Nv. 5 · +20% productos animales', en: 'Lv. 5 · +20% animal product value' }
+        },
         lv10: [
-          { id: 'coopmaster', name: 'Avicultor', desc: 'Nv. 10 · Amistad rápida en corral' },
-          { id: 'shepherd', name: 'Pastor', desc: 'Nv. 10 · Amistad rápida en establo' }
+          {
+            id: 'coopmaster',
+            name: { es: 'Avicultor', en: 'Coopmaster' },
+            desc: { es: 'Nv. 10 · Amistad rápida en corral', en: 'Lv. 10 · Faster coop friendship' }
+          },
+          {
+            id: 'shepherd',
+            name: { es: 'Pastor', en: 'Shepherd' },
+            desc: { es: 'Nv. 10 · Amistad rápida en establo', en: 'Lv. 10 · Faster barn friendship' }
+          }
         ]
       },
       {
-        lv5: { id: 'tiller', name: 'Labrador', desc: 'Nv. 5 · +10% valor de cultivos' },
+        lv5: {
+          id: 'tiller',
+          name: { es: 'Labrador', en: 'Tiller' },
+          desc: { es: 'Nv. 5 · +10% valor de cultivos', en: 'Lv. 5 · +10% crop value' }
+        },
         lv10: [
-          { id: 'artisan', name: 'Artesano', desc: 'Nv. 10 · +40% productos artesanales' },
-          { id: 'agriculturist', name: 'Agricultor', desc: 'Nv. 10 · +10% velocidad de cultivo' }
+          {
+            id: 'artisan',
+            name: { es: 'Artesano', en: 'Artisan' },
+            desc: { es: 'Nv. 10 · +40% productos artesanales', en: 'Lv. 10 · +40% artisan goods' }
+          },
+          {
+            id: 'agriculturist',
+            name: { es: 'Agricultor', en: 'Agriculturist' },
+            desc: { es: 'Nv. 10 · +10% velocidad de cultivo', en: 'Lv. 10 · +10% crop growth speed' }
+          }
         ]
       }
     ]
   },
   {
     key: 'mining',
-    label: 'Minería',
+    label: { es: 'Minería', en: 'Mining' },
     icon: 'assets/img/Mining_Skill_Icon.png',
     branches: [
       {
-        lv5: { id: 'miner', name: 'Minero', desc: 'Nv. 5 · +1 mena por veta' },
+        lv5: {
+          id: 'miner',
+          name: { es: 'Minero', en: 'Miner' },
+          desc: { es: 'Nv. 5 · +1 mena por veta', en: 'Lv. 5 · +1 ore per vein' }
+        },
         lv10: [
-          { id: 'blacksmith', name: 'Herrero', desc: 'Nv. 10 · +50% lingotes de metal' },
-          { id: 'prospector', name: 'Prospector', desc: 'Nv. 10 · x2 probabilidad de carbón' }
+          {
+            id: 'blacksmith',
+            name: { es: 'Herrero', en: 'Blacksmith' },
+            desc: { es: 'Nv. 10 · +50% lingotes de metal', en: 'Lv. 10 · +50% metal bar value' }
+          },
+          {
+            id: 'prospector',
+            name: { es: 'Prospector', en: 'Prospector' },
+            desc: { es: 'Nv. 10 · x2 probabilidad de carbón', en: 'Lv. 10 · 2x coal chance' }
+          }
         ]
       },
       {
-        lv5: { id: 'geologist', name: 'Geólogo', desc: 'Nv. 5 · Probabilidad de gemas dobles' },
+        lv5: {
+          id: 'geologist',
+          name: { es: 'Geólogo', en: 'Geologist' },
+          desc: { es: 'Nv. 5 · Probabilidad de gemas dobles', en: 'Lv. 5 · Chance for double gems' }
+        },
         lv10: [
-          { id: 'excavator', name: 'Excavador', desc: 'Nv. 10 · x2 probabilidad de geodas' },
-          { id: 'gemologist', name: 'Gemólogo', desc: 'Nv. 10 · +30% valor de gemas' }
+          {
+            id: 'excavator',
+            name: { es: 'Excavador', en: 'Excavator' },
+            desc: { es: 'Nv. 10 · x2 probabilidad de geodas', en: 'Lv. 10 · 2x geode chance' }
+          },
+          {
+            id: 'gemologist',
+            name: { es: 'Gemólogo', en: 'Gemologist' },
+            desc: { es: 'Nv. 10 · +30% valor de gemas', en: 'Lv. 10 · +30% gem value' }
+          }
         ]
       }
     ]
   },
   {
     key: 'foraging',
-    label: 'Recolección',
+    label: { es: 'Recolección', en: 'Foraging' },
     icon: 'assets/img/Foraging_Skill_Icon.png',
     branches: [
       {
-        lv5: { id: 'forester', name: 'Silvicultor', desc: 'Nv. 5 · +25% madera de árboles' },
+        lv5: {
+          id: 'forester',
+          name: { es: 'Silvicultor', en: 'Forester' },
+          desc: { es: 'Nv. 5 · +25% madera de árboles', en: 'Lv. 5 · +25% wood from trees' }
+        },
         lv10: [
-          { id: 'lumberjack', name: 'Leñador', desc: 'Nv. 10 · Árboles dan madera noble' },
-          { id: 'tapper', name: 'Resinero', desc: 'Nv. 10 · +25% valor de siropes' }
+          {
+            id: 'lumberjack',
+            name: { es: 'Leñador', en: 'Lumberjack' },
+            desc: { es: 'Nv. 10 · Árboles dan madera noble', en: 'Lv. 10 · Trees drop hardwood' }
+          },
+          {
+            id: 'tapper',
+            name: { es: 'Resinero', en: 'Tapper' },
+            desc: { es: 'Nv. 10 · +25% valor de siropes', en: 'Lv. 10 · +25% syrup value' }
+          }
         ]
       },
       {
-        lv5: { id: 'gatherer', name: 'Recolector', desc: 'Nv. 5 · Probabilidad de doble botín' },
+        lv5: {
+          id: 'gatherer',
+          name: { es: 'Recolector', en: 'Gatherer' },
+          desc: { es: 'Nv. 5 · Probabilidad de doble botín', en: 'Lv. 5 · Chance for double forage' }
+        },
         lv10: [
-          { id: 'botanist', name: 'Botánico', desc: 'Nv. 10 · Recolección calidad iridio' },
-          { id: 'tracker', name: 'Rastreador', desc: 'Nv. 10 · Marca objetos recolectables' }
+          {
+            id: 'botanist',
+            name: { es: 'Botánico', en: 'Botanist' },
+            desc: { es: 'Nv. 10 · Recolección calidad iridio', en: 'Lv. 10 · Iridium-quality forage' }
+          },
+          {
+            id: 'tracker',
+            name: { es: 'Rastreador', en: 'Tracker' },
+            desc: { es: 'Nv. 10 · Marca objetos recolectables', en: 'Lv. 10 · Reveals forageable locations' }
+          }
         ]
       }
     ]
   },
   {
     key: 'fishing',
-    label: 'Pesca',
+    label: { es: 'Pesca', en: 'Fishing' },
     icon: 'assets/img/Fishing_Skill_Icon.png',
     branches: [
       {
-        lv5: { id: 'fisher', name: 'Pescador', desc: 'Nv. 5 · +25% valor de peces' },
+        lv5: {
+          id: 'fisher',
+          name: { es: 'Pescador', en: 'Fisher' },
+          desc: { es: 'Nv. 5 · +25% valor de peces', en: 'Lv. 5 · +25% fish value' }
+        },
         lv10: [
-          { id: 'angler', name: 'Pescador experto', desc: 'Nv. 10 · +50% valor de peces' },
-          { id: 'pirate', name: 'Pirata', desc: 'Nv. 10 · x2 probabilidad de cofres' }
+          {
+            id: 'angler',
+            name: { es: 'Pescador experto', en: 'Angler' },
+            desc: { es: 'Nv. 10 · +50% valor de peces', en: 'Lv. 10 · +50% fish value' }
+          },
+          {
+            id: 'pirate',
+            name: { es: 'Pirata', en: 'Pirate' },
+            desc: { es: 'Nv. 10 · x2 probabilidad de cofres', en: 'Lv. 10 · 2x treasure chest chance' }
+          }
         ]
       },
       {
-        lv5: { id: 'trapper', name: 'Trampero', desc: 'Nv. 5 · Trampas más baratas' },
+        lv5: {
+          id: 'trapper',
+          name: { es: 'Trampero', en: 'Trapper' },
+          desc: { es: 'Nv. 5 · Trampas más baratas', en: 'Lv. 5 · Cheaper crab pots' }
+        },
         lv10: [
-          { id: 'mariner', name: 'Marinero', desc: 'Nv. 10 · Trampas sin basura' },
-          { id: 'luremaster', name: 'Maestro de cebos', desc: 'Nv. 10 · Trampas sin cebo' }
+          {
+            id: 'mariner',
+            name: { es: 'Marinero', en: 'Mariner' },
+            desc: { es: 'Nv. 10 · Trampas sin basura', en: 'Lv. 10 · Crab pots never catch trash' }
+          },
+          {
+            id: 'luremaster',
+            name: { es: 'Maestro de cebos', en: 'Luremaster' },
+            desc: { es: 'Nv. 10 · Trampas sin cebo', en: 'Lv. 10 · Crab pots need no bait' }
+          }
         ]
       }
     ]
   },
   {
     key: 'combat',
-    label: 'Combate',
+    label: { es: 'Combate', en: 'Combat' },
     icon: 'assets/img/Combat_Skill_Icon.png',
     branches: [
       {
-        lv5: { id: 'fighter', name: 'Luchador', desc: 'Nv. 5 · +10% daño y +15 salud' },
+        lv5: {
+          id: 'fighter',
+          name: { es: 'Luchador', en: 'Fighter' },
+          desc: { es: 'Nv. 5 · +10% daño y +15 salud', en: 'Lv. 5 · +10% damage & +15 HP' }
+        },
         lv10: [
-          { id: 'brute', name: 'Bruto', desc: 'Nv. 10 · +15% daño adicional' },
-          { id: 'defender', name: 'Defensor', desc: 'Nv. 10 · +25 salud adicional' }
+          {
+            id: 'brute',
+            name: { es: 'Bruto', en: 'Brute' },
+            desc: { es: 'Nv. 10 · +15% daño adicional', en: 'Lv. 10 · +15% additional damage' }
+          },
+          {
+            id: 'defender',
+            name: { es: 'Defensor', en: 'Defender' },
+            desc: { es: 'Nv. 10 · +25 salud adicional', en: 'Lv. 10 · +25 additional HP' }
+          }
         ]
       },
       {
-        lv5: { id: 'scout', name: 'Explorador', desc: 'Nv. 5 · +50% prob. de crítico' },
+        lv5: {
+          id: 'scout',
+          name: { es: 'Explorador', en: 'Scout' },
+          desc: { es: 'Nv. 5 · +50% prob. de crítico', en: 'Lv. 5 · +50% crit. chance' }
+        },
         lv10: [
-          { id: 'acrobat', name: 'Acróbata', desc: 'Nv. 10 · -50% recarga movimiento esp.' },
-          { id: 'desperado', name: 'Desperado', desc: 'Nv. 10 · Críticos letales' }
+          {
+            id: 'acrobat',
+            name: { es: 'Acróbata', en: 'Acrobat' },
+            desc: { es: 'Nv. 10 · -50% recarga movimiento esp.', en: 'Lv. 10 · -50% special move cooldown' }
+          },
+          {
+            id: 'desperado',
+            name: { es: 'Desperado', en: 'Desperado' },
+            desc: { es: 'Nv. 10 · Críticos letales', en: 'Lv. 10 · Deadly critical strikes' }
+          }
         ]
       }
     ]
   }
 ];
+
+const SKILL_DATA_BY_KEY = Object.create(null);
+const PROF_DATA_BY_ID = Object.create(null);
+SKILLS_DATA.forEach((skill) => {
+  SKILL_DATA_BY_KEY[skill.key] = skill;
+  skill.branches.forEach((branch) => {
+    PROF_DATA_BY_ID[branch.lv5.id] = branch.lv5;
+    branch.lv10.forEach((p10) => {
+      PROF_DATA_BY_ID[p10.id] = p10;
+    });
+  });
+});
+
+function resolveLocalizedSkillField(item, map, idProp, field, fallbackToKey = true) {
+  if (typeof item === 'string') {
+    const entry = Object.hasOwn(map, item) ? map[item] : null;
+    const fallback = fallbackToKey ? item : '';
+    return entry ? pickLocalized(entry[field], fallback) : fallback;
+  }
+  if (item && typeof item === 'object') {
+    const key = typeof item[idProp] === 'string' ? item[idProp] : '';
+    const fallback = fallbackToKey ? key : '';
+    if (item[field] && typeof item[field] === 'object') {
+      return pickLocalized(item[field], fallback);
+    }
+    const entry = key && Object.hasOwn(map, key) ? map[key] : null;
+    if (entry) return pickLocalized(entry[field], fallback);
+    return typeof item[field] === 'string' ? item[field] : '';
+  }
+  return '';
+}
+
+function getSkillLabel(skill) {
+  return resolveLocalizedSkillField(skill, SKILL_DATA_BY_KEY, 'key', 'label', true);
+}
+
+function getProfName(prof) {
+  return resolveLocalizedSkillField(prof, PROF_DATA_BY_ID, 'id', 'name', true);
+}
+
+function getProfDesc(prof) {
+  return resolveLocalizedSkillField(prof, PROF_DATA_BY_ID, 'id', 'desc', false);
+}
+
+function buildLocalizedSkillsTree() {
+  return SKILLS_DATA.map((skill) => ({
+    key: skill.key,
+    label: getSkillLabel(skill),
+    icon: skill.icon,
+    branches: skill.branches.map((branch) => ({
+      lv5: {
+        id: branch.lv5.id,
+        name: getProfName(branch.lv5),
+        desc: getProfDesc(branch.lv5)
+      },
+      lv10: branch.lv10.map((p10) => ({
+        id: p10.id,
+        name: getProfName(p10),
+        desc: getProfDesc(p10)
+      }))
+    }))
+  }));
+}
+
+let SKILLS_TREE = buildLocalizedSkillsTree();
+
+function refreshLocalizedCatalogViews() {
+  const lang = getLang();
+  cropsCatalog.forEach((crop) => {
+    crop.name = getCropName(crop);
+  });
+  cropsCatalog.sort((a, b) => a.name.localeCompare(b.name, lang));
+
+  villagers.forEach((v) => {
+    v.name = pickLocalized(v.nameLocalized, v.key || '');
+    if (Array.isArray(v.loves)) {
+      v.loves.forEach((gift) => {
+        gift.name = pickLocalized(gift.nameLocalized, gift.name || '');
+      });
+    }
+  });
+  villagers.sort((a, b) => a.name.localeCompare(b.name, lang));
+
+  getAllCcRows().forEach(applyLocalizedCcRowFields);
+  SKILLS_TREE = buildLocalizedSkillsTree();
+  populateGiftOptions();
+}
 function createDefaultActiveCrops() {
   return {
     spring: [

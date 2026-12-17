@@ -290,16 +290,31 @@ function syncChestGiftTagsFromSave() {
   const lovedNameById = new Map();
   villagers.forEach((v) => {
     v.loves.forEach((gift) => {
-      if (!lovedNameById.has(gift.itemId)) lovedNameById.set(gift.itemId, gift.name);
+      const id = String(gift.itemId);
+      if (!lovedNameById.has(id)) {
+        const localizedName = gift.nameLocalized
+          ? pickLocalized(gift.nameLocalized, gift.name || '')
+          : resolveGiftDisplayName(gift.name);
+        if (localizedName) lovedNameById.set(id, localizedName);
+      }
     });
   });
 
-  const foundNames = new Set();
+  const foundById = new Map();
+  const seenNorm = new Set();
   state.availableItems.forEach((entry) => {
-    const name = lovedNameById.get(entry.itemId);
-    if (name) foundNames.add(name);
+    const id = String(entry.itemId);
+    const name = lovedNameById.get(id);
+    if (!name) return;
+    const canonicalId = resolveGiftItemId(name) || id;
+    if (foundById.has(canonicalId)) return;
+    const displayName = resolveGiftDisplayName(name);
+    const norm = normalizeText(displayName);
+    if (norm && seenNorm.has(norm)) return;
+    if (norm) seenNorm.add(norm);
+    foundById.set(canonicalId, displayName);
   });
-  state.chestItems = [...foundNames].sort((a, b) => a.localeCompare(b, 'es'));
+  state.chestItems = [...foundById.values()].sort((a, b) => a.localeCompare(b, getLang()));
 }
 
 const MAX_SAVE_SIZE_BYTES = 50 * 1024 * 1024;
@@ -312,40 +327,52 @@ const DISALLOWED_SAVE_EXTS = new Set([
   'js', 'ts', 'json', 'html', 'htm', 'css', 'md', 'csv', 'txt', 'psd', 'ai'
 ]);
 
-function showSaveError(message) {
+let lastSaveErrorKey = null;
+
+function showSaveError(message, key = null) {
+  const activeDict = typeof I18N_MESSAGES !== 'undefined' ? I18N_MESSAGES[getLang()] : null;
+  lastSaveErrorKey = key || (activeDict
+    ? Object.keys(activeDict).find((k) => k.startsWith('xmlErrors.') && activeDict[k] === message) || null
+    : null);
   if (!saveFileError) return;
   saveFileError.textContent = message;
   saveFileError.hidden = false;
 }
 
 function clearSaveError() {
+  lastSaveErrorKey = null;
   if (!saveFileError) return;
   saveFileError.textContent = '';
   saveFileError.hidden = true;
 }
 
+function refreshSaveError() {
+  if (!saveFileError || saveFileError.hidden || !lastSaveErrorKey) return;
+  saveFileError.textContent = t(lastSaveErrorKey);
+}
+
 function validateStardewSaveFile(file) {
-  if (!file) return 'No se seleccionó ningún archivo.';
-  if (file.size === 0) return 'El archivo está vacío. Selecciona una partida válida de Stardew Valley.';
+  if (!file) return t('xmlErrors.noFile');
+  if (file.size === 0) return t('xmlErrors.emptyFile');
   if (file.size > MAX_SAVE_SIZE_BYTES) {
-    return 'El archivo es demasiado grande para ser una partida de Stardew Valley.';
+    return t('xmlErrors.tooLarge');
   }
 
   const lowerName = file.name.trim().toLowerCase();
   if (lowerName === 'savegameinfo' || lowerName === 'savegameinfo_old') {
-    return 'Elegiste "SaveGameInfo". Selecciona el archivo principal de tu granja (sin extensión).';
+    return t('xmlErrors.saveGameInfoFile');
   }
 
   const dotIdx = lowerName.lastIndexOf('.');
   if (dotIdx > 0 && dotIdx < lowerName.length - 1) {
     const ext = lowerName.slice(dotIdx + 1);
     if (DISALLOWED_SAVE_EXTS.has(ext)) {
-      return 'Archivo no válido: solo se permiten archivos de partida de Stardew Valley.';
+      return t('xmlErrors.invalidFileType');
     }
   }
 
   if (file.type && /^(image|audio|video)\//i.test(file.type)) {
-    return 'Archivo no válido: solo se permiten archivos de partida de Stardew Valley.';
+    return t('xmlErrors.invalidFileType');
   }
 
   return null;
@@ -353,29 +380,29 @@ function validateStardewSaveFile(file) {
 
 function parseAndValidateStardewSaveXml(rawText) {
   if (typeof rawText !== 'string') {
-    return { error: 'No se pudo leer el contenido del archivo.' };
+    return { error: t('xmlErrors.unreadableContent') };
   }
   // por si el XML trae BOM al inicio; \u0000 descarta binarios sin extensión
   const cleanText = rawText.replace(/^\uFEFF/, '').trim();
   if (!cleanText || cleanText.includes('\u0000') || !cleanText.startsWith('<')) {
-    return { error: 'Archivo no válido: solo se permiten archivos de partida de Stardew Valley.' };
+    return { error: t('xmlErrors.invalidFileType') };
   }
 
   const parser = new DOMParser();
   const xml = parser.parseFromString(cleanText, 'application/xml');
   if (xml.querySelector('parsererror')) {
-    return { error: 'El archivo no tiene formato XML válido de Stardew Valley.' };
+    return { error: t('xmlErrors.invalidXml') };
   }
 
   const root = xml.documentElement;
   if (!root) {
-    return { error: 'El archivo no contiene datos de partida válidos.' };
+    return { error: t('xmlErrors.noSaveData') };
   }
   if (root.localName === 'Farmer') {
-    return { error: 'Elegiste "SaveGameInfo". Selecciona el archivo principal de tu granja (raíz <SaveGame>).' };
+    return { error: t('xmlErrors.saveGameInfoRoot') };
   }
   if (root.localName !== 'SaveGame') {
-    return { error: 'Archivo no válido: no corresponde a una partida de Stardew Valley (<SaveGame>).' };
+    return { error: t('xmlErrors.invalidRoot') };
   }
 
   const playerNode = getXmlDirectChild(root, 'player');
@@ -394,7 +421,7 @@ function parseAndValidateStardewSaveXml(rawText) {
     !Number.isInteger(dayNum) || dayNum < 1 || dayNum > 28 ||
     (!locationsNode && !gameIdNode)
   ) {
-    return { error: 'El archivo XML no contiene la estructura de una partida de Stardew Valley.' };
+    return { error: t('xmlErrors.invalidStructure') };
   }
 
   return { xml, root, playerNode, farmNode, seasonNode, dayNode };

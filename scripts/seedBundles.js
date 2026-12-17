@@ -155,6 +155,8 @@ export function buildBundles({
         seasons,
         note: editorial?.note ?? null,
         deps: editorial?.deps ?? [],
+        noteEn: editorial?.noteEn ?? null,
+        depsEn: editorial?.depsEn ?? [],
       });
     }
 
@@ -175,6 +177,8 @@ export function buildBundles({
       goldCost,
       note: goldMeta?.note ?? null,
       deps: goldMeta?.deps ?? [],
+      noteEn: goldMeta?.noteEn ?? null,
+      depsEn: goldMeta?.depsEn ?? [],
       items,
     });
   }
@@ -266,14 +270,29 @@ async function main() {
     return;
   }
 
+  if (docs.length === 0) throw new Error('No se construyeron bundles validos; se aborta escritura en Atlas');
+
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('Falta MONGODB_URI en el archivo .env');
 
+  const validIds = docs.map((d) => d.bundleId);
+  const ops = docs.map((doc) => ({
+    replaceOne: {
+      filter: { bundleId: doc.bundleId },
+      replacement: doc,
+      upsert: true,
+    },
+  }));
+
   await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
-    await Bundle.deleteMany({}); // recarga completa: lo editado a mano en Atlas se pierde
-    const inserted = await Bundle.insertMany(docs);
-    console.log(`Insertados ${inserted.length} bundles en "${Bundle.collection.name}".`);
+    // actualizacion atomica por lote para evitar dejar la coleccion vacia en produccion
+    const bulkResult = await Bundle.bulkWrite(ops, { ordered: false });
+    const deleteResult = await Bundle.deleteMany({ bundleId: { $nin: validIds } });
+    console.log(
+      `Sincronizados ${docs.length} bundles en "${Bundle.collection.name}" ` +
+        `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, eliminados: ${deleteResult.deletedCount ?? 0}).`
+    );
   } finally {
     await mongoose.disconnect();
   }
