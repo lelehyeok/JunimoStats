@@ -41,26 +41,41 @@ function buildFarmPayload() {
         }))
     : [];
 
-  // agrupa ccItems y El extraviado por bundleId manteniendo su orden
-  const bundlesMap = new Map();
-  getAllCcRows().forEach((row) => {
-    if (!bundlesMap.has(row.bundleId)) {
-      bundlesMap.set(row.bundleId, { itemsDone: [], itemsLocked: [] });
-    }
-    const entry = bundlesMap.get(row.bundleId);
-    entry.itemsDone.push(Boolean(row.done));
-    entry.itemsLocked.push(Boolean(row.lockedFromSave));
-  });
-  const bundles = [...bundlesMap.entries()].map(([bundleId, entry]) => ({
-    bundleId,
-    itemsDone: entry.itemsDone,
-    itemsLocked: entry.itemsLocked
-  }));
+  // agrupa ccItems y El extraviado por bundleId manteniendo su orden;
+  // si /api/bundles falló al iniciar, conserva savedBundles (o omite bundles en re-importación XML)
+  const allCcRows = getAllCcRows();
+  let bundles = null;
+  if (allCcRows.length > 0) {
+    const bundlesMap = new Map();
+    allCcRows.forEach((row) => {
+      if (!bundlesMap.has(row.bundleId)) {
+        bundlesMap.set(row.bundleId, { itemsDone: [], itemsLocked: [] });
+      }
+      const entry = bundlesMap.get(row.bundleId);
+      entry.itemsDone.push(Boolean(row.done));
+      entry.itemsLocked.push(Boolean(row.lockedFromSave));
+    });
+    bundles = [...bundlesMap.entries()].map(([bundleId, entry]) => ({
+      bundleId,
+      itemsDone: entry.itemsDone,
+      itemsLocked: entry.itemsLocked
+    }));
+  } else if (Array.isArray(state.communityCenter?.savedBundles)) {
+    bundles = state.communityCenter.savedBundles
+      .filter((b) => b && Number.isInteger(b.bundleId))
+      .map((b) => ({
+        bundleId: b.bundleId,
+        itemsDone: Array.isArray(b.itemsDone) ? b.itemsDone.map(Boolean) : [],
+        itemsLocked: Array.isArray(b.itemsLocked) ? b.itemsLocked.map(Boolean) : []
+      }));
+  }
 
   const areasMap = state.communityCenter?.areasComplete;
   const areasComplete = areasMap && Object.keys(areasMap).length === CC_AREA_ROOMS.length
     ? CC_AREA_ROOMS.map((room) => Boolean(areasMap[room]))
     : [];
+  const communityCenter = { areasComplete };
+  if (bundles !== null) communityCenter.bundles = bundles;
 
   const mapCrops = (list) =>
     (list || [])
@@ -80,7 +95,7 @@ function buildFarmPayload() {
     professions,
     skillLevels: state.skillLevels || { farming: 0, mining: 0, foraging: 0, fishing: 0, combat: 0 },
     friendship,
-    communityCenter: { areasComplete, bundles },
+    communityCenter,
     availableItems: Array.isArray(state.availableItems) ? state.availableItems : [],
     chestItems: [...state.chestItems],
     modsDetected: Boolean(state.communityCenter?.modsDetected),
@@ -246,6 +261,7 @@ function applySavedFarm(farm) {
     bundleDataByKey: {},
     bundleDataById: {},
     areasComplete,
+    savedBundles: Array.isArray(farm.communityCenter?.bundles) ? farm.communityCenter.bundles : [],
     modsDetected: Boolean(farm.modsDetected)
   };
   const allRows = getAllCcRows();
@@ -305,18 +321,26 @@ function applySavedFarm(farm) {
 }
 
 async function loadSavedFarm() {
+  if (state.saveLoaded) return;
+  const sessionAtStart = farmSessionVersion;
   const storage = readFarmStorage();
-  if (!storage.currentToken) return;
+  const token = storage.currentToken;
+  if (!token) return;
   try {
-    const response = await fetch(`/api/farms/${encodeURIComponent(storage.currentToken)}`);
+    const response = await fetch(`/api/farms/${encodeURIComponent(token)}`);
+    if (sessionAtStart !== farmSessionVersion || state.saveLoaded) return;
     // token borrado o corrupto: se limpia para no reintentar en cada recarga
     if (response.status === 404 || response.status === 400) {
-      storage.currentToken = null;
-      writeFarmStorage(storage);
+      const latest = readFarmStorage();
+      if (latest.currentToken === token) {
+        latest.currentToken = null;
+        writeFarmStorage(latest);
+      }
       return;
     }
     if (!response.ok) return;
     const farm = await response.json();
+    if (sessionAtStart !== farmSessionVersion || state.saveLoaded) return;
     applySavedFarm(farm);
   } catch (error) {
     console.error('No se pudo recuperar la granja guardada:', error);
@@ -326,10 +350,7 @@ async function loadSavedFarm() {
 async function deleteSavedFarm() {
   if (!state.farmToken) return false;
   const token = state.farmToken;
-  const response = await fetch(`/api/farms/${encodeURIComponent(token)}`, { method: 'DELETE' });
-  if (!response.ok && response.status !== 404) {
-    throw new Error(`La API respondió ${response.status}`);
-  }
+  // desvincula el token en localStorage antes del DELETE para evitar colisiones si re-importan la misma granja
   const storage = readFarmStorage();
   if (storage.currentToken === token) storage.currentToken = null;
   Object.keys(storage.byGameId).forEach((gid) => {
@@ -337,12 +358,20 @@ async function deleteSavedFarm() {
   });
   writeFarmStorage(storage);
   state.farmToken = null;
+
+  const response = await fetch(`/api/farms/${encodeURIComponent(token)}`, { method: 'DELETE' });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`La API respondió ${response.status}`);
+  }
   return true;
 }
 
 async function resetToFreeMode() {
   clearTimeout(farmSyncTimer);
   farmSessionVersion += 1;
+  const sessionAtStart = farmSessionVersion;
+  if (clearSaveBtn) clearSaveBtn.disabled = true;
+  if (saveFileInput) saveFileInput.disabled = true;
   clearSeasonalFeedback();
   clearDependencyViewer();
   let deletedInCloud = false;
@@ -350,12 +379,18 @@ async function resetToFreeMode() {
     deletedInCloud = await deleteSavedFarm();
   } catch (error) {
     console.error('No se pudo eliminar la granja en Atlas:', error);
+    if (sessionAtStart !== farmSessionVersion) return;
     // si falla la red igual limpia el token local para no dejar el HUD bloqueado
     const storage = readFarmStorage();
     storage.currentToken = null;
     writeFarmStorage(storage);
     state.farmToken = null;
+  } finally {
+    if (clearSaveBtn) clearSaveBtn.disabled = false;
+    if (saveFileInput) saveFileInput.disabled = false;
   }
+
+  if (sessionAtStart !== farmSessionVersion) return;
 
   state.season = 'spring';
   state.day = 1;

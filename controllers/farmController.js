@@ -25,12 +25,48 @@ const ALLOWED_FIELDS = [
   'simulations',
 ];
 
+// contenedores planos de Farm: en PUT se aplanan con dot-notation para no pisar campos hermanos
+const NESTED_CONTAINER_SCHEMAS = {
+  skillLevels: ['farming', 'mining', 'foraging', 'fishing', 'combat'],
+  communityCenter: ['areasComplete', 'bundles'],
+  simulations: {
+    processType: true,
+    fertilizer: true,
+    cropsBySeason: ['spring', 'summer', 'fall', 'winter'],
+  },
+};
+
+function isPlainObject(value) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function flattenNestedObject(value, schema, prefix, target) {
+  if (!isPlainObject(value)) return false;
+  for (const key of Object.keys(value)) {
+    const val = value[key];
+    if (val === undefined) continue;
+    if (val === null) return false;
+    if (Array.isArray(schema)) {
+      if (!schema.includes(key)) return false;
+      target[`${prefix}.${key}`] = val;
+    } else {
+      if (!Object.hasOwn(schema, key)) return false;
+      if (schema[key] === true) {
+        target[`${prefix}.${key}`] = val;
+      } else if (!flattenNestedObject(val, schema[key], `${prefix}.${key}`, target)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 function isValidToken(token) {
   return typeof token === 'string' && ACCESS_TOKEN_PATTERN.test(token);
 }
 
 function pickFarmFields(body) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  if (!isPlainObject(body)) return null;
   const data = {};
   for (const field of ALLOWED_FIELDS) {
     if (body[field] !== undefined) data[field] = body[field];
@@ -38,11 +74,38 @@ function pickFarmFields(body) {
   return data;
 }
 
+function validateNestedContainers(data) {
+  for (const [field, schema] of Object.entries(NESTED_CONTAINER_SCHEMAS)) {
+    if (data[field] === undefined) continue;
+    if (!flattenNestedObject(data[field], schema, field, {})) return false;
+  }
+  return true;
+}
+
+function buildUpdateSet(body) {
+  const picked = pickFarmFields(body);
+  if (!picked) return { error: 'El cuerpo debe ser un objeto JSON valido' };
+  const updates = {};
+  for (const [field, value] of Object.entries(picked)) {
+    if (Object.hasOwn(NESTED_CONTAINER_SCHEMAS, field)) {
+      if (!flattenNestedObject(value, NESTED_CONTAINER_SCHEMAS[field], field, updates)) {
+        return { error: 'Datos de granja inválidos' };
+      }
+    } else {
+      updates[field] = value;
+    }
+  }
+  return { updates };
+}
+
 export async function createFarm(req, res) {
   try {
     const data = pickFarmFields(req.body);
     if (!data) {
       return res.status(400).json({ message: 'El cuerpo debe ser un objeto JSON valido' });
+    }
+    if (!validateNestedContainers(data)) {
+      return res.status(400).json({ message: 'Datos de granja inválidos' });
     }
 
     const accessToken = crypto.randomBytes(24).toString('hex');
@@ -91,8 +154,11 @@ export async function updateFarmByToken(req, res) {
       return res.status(400).json({ message: 'Token de granja invalido' });
     }
 
-    const updates = pickFarmFields(req.body);
-    if (!updates || Object.keys(updates).length === 0) {
+    const { updates, error: buildError } = buildUpdateSet(req.body);
+    if (buildError) {
+      return res.status(400).json({ message: buildError });
+    }
+    if (Object.keys(updates).length === 0) {
       return res.status(400).json({ message: 'Debes enviar al menos un campo valido para actualizar' });
     }
 
