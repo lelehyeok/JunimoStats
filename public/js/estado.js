@@ -190,7 +190,12 @@ function initIconSelect(selectEl) {
       const nextIdx = (curIdx + delta + opts.length) % opts.length;
       selectEl.value = opts[nextIdx].value;
       selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-      refreshIconSelect(selectEl);
+      if (!menu.hidden) {
+        const selectedItem = menu.querySelector('.icon-select-option.is-selected');
+        if (selectedItem && typeof selectedItem.scrollIntoView === 'function') {
+          selectedItem.scrollIntoView({ block: 'nearest' });
+        }
+      }
     } else if (e.key === 'Escape') {
       setOpen(false);
     }
@@ -202,6 +207,7 @@ function initIconSelect(selectEl) {
     if (labelEl) {
       labelEl.addEventListener('click', (e) => {
         e.preventDefault();
+        e.stopPropagation();
         trigger.focus();
         setOpen(menu.hidden);
       });
@@ -239,6 +245,7 @@ function refreshIconSelect(selectEl) {
     entry.triggerImg.hidden = true;
   }
 
+  const prevScrollTop = entry.menu.scrollTop || 0;
   entry.menu.innerHTML = '';
   options.forEach((opt) => {
     const li = document.createElement('li');
@@ -270,7 +277,6 @@ function refreshIconSelect(selectEl) {
       const changed = selectEl.value !== opt.value;
       selectEl.value = opt.value;
       entry.setOpen(false);
-      refreshIconSelect(selectEl);
       if (changed) {
         selectEl.dispatchEvent(new Event('change', { bubbles: true }));
       }
@@ -279,6 +285,7 @@ function refreshIconSelect(selectEl) {
 
     entry.menu.appendChild(li);
   });
+  entry.menu.scrollTop = prevScrollTop;
 }
 
 function populateVillagerSelect() {

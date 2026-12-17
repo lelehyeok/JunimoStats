@@ -338,7 +338,11 @@ function updateHeartCalculator() {
 
   const neededPts = target * 250 - currentPts;
   if (neededPts <= 0) {
-    lines.push('Ya alcanzaste esa meta de corazones.');
+    lines.push(
+      wantedTarget > cap
+        ? `Ya alcanzaste el tope actual de ${cap} corazones.`
+        : 'Ya alcanzaste esa meta de corazones.'
+    );
   } else if (includeBirthday) {
     const remainingAfterBday = Math.max(0, neededPts - birthdayPts);
     if (remainingAfterBday === 0) {

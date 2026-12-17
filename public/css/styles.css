@@ -1228,11 +1228,7 @@ select:focus-visible,
 }
 
 .seasonal-feedback {
-  position: absolute;
-  left: 1rem;
-  right: 1rem;
-  bottom: 4rem;
-  z-index: 6;
+  margin: 0.55rem 0 0.65rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1240,9 +1236,7 @@ select:focus-visible,
   padding: 0.45rem 0.65rem;
   background: #d8ebc8;
   border: 2px solid var(--ok-green);
-  box-shadow:
-    inset 2px 2px 0 rgba(255, 255, 255, 0.35),
-    0 4px 12px rgba(45, 20, 5, 0.35);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.35);
   color: #1c5723;
   font-size: 0.82rem;
   font-weight: 600;
@@ -1976,7 +1970,18 @@ select option:checked {
    ========================================= */
 @media (max-width: 1024px) {
   .skills-grid {
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+
+  /* Evita que .skill-menu se desborde horizontalmente cuando las 5 columnas pasan a 2-4 filas */
+  .skill-menu,
+  .skill-dropdown:last-child .skill-menu {
+    position: static;
+    left: auto;
+    right: auto;
+    min-width: 0;
+    width: 100%;
+    margin-top: 0.35rem;
   }
 }
 
@@ -2080,16 +2085,6 @@ select option:checked {
   /* Habilidades en 1 columna para evitar que el menú desplegable se corte */
   .skills-grid {
     grid-template-columns: 1fr;
-  }
-
-  .skill-menu,
-  .skill-dropdown:last-child .skill-menu {
-    position: static;
-    left: auto;
-    right: auto;
-    min-width: 0;
-    width: 100%;
-    margin-top: 0.35rem;
   }
 
   .panel-header h2 {

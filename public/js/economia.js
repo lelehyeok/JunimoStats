@@ -116,12 +116,13 @@ function calcCropMetrics(crop, qty) {
 
   const normalUnitSell = calcUnitSellPrice(crop, 0);
   const fertQualityLevel = FERTILIZER_QUALITY_LEVEL[state.fertilizer] || 0;
+  const farmingLevel = getEffectiveFarmingLevel();
   let unitSell = normalUnitSell;
   let revenuePerHarvest = normalUnitSell * crop.yieldPerHarvest;
 
   // en cosecha múltiple (Grano de café x4, Arándano x3, Grosella x2) solo la 1.ª unidad recibe calidad
-  if (fertQualityLevel > 0) {
-    const probs = getQualityProbabilities(getEffectiveFarmingLevel(), fertQualityLevel);
+  if (fertQualityLevel > 0 || farmingLevel > 0) {
+    const probs = getQualityProbabilities(farmingLevel, fertQualityLevel);
     const expectedFirstUnit =
       probs.pNormal * normalUnitSell +
       probs.pSilver * calcUnitSellPrice(crop, 1) +
@@ -207,37 +208,41 @@ function renderEconomyTable() {
     const kpiCrop = document.getElementById('kpi-best-crop');
     const kpiCropSub = document.getElementById('kpi-best-crop-sub');
     let bestCatalogCrop = null;
+    let anyCatalogHarvest = false;
     catalog.forEach((crop) => {
       const m = calcCropMetrics(crop, 1);
-      if (m.canHarvest && (!bestCatalogCrop || m.profitPerDay > bestCatalogCrop.profitPerDay)) {
+      if (m.canHarvest) anyCatalogHarvest = true;
+      if (m.canHarvest && m.profitPerDay > 0 && (!bestCatalogCrop || m.profitPerDay > bestCatalogCrop.profitPerDay)) {
         bestCatalogCrop = { name: crop.name, seedCost: crop.seedCost, profitPerDay: m.profitPerDay };
       }
     });
     if (bestCatalogCrop) {
       if (kpiCrop) kpiCrop.textContent = bestCatalogCrop.name;
       if (kpiCropSub) {
-        kpiCropSub.textContent = `${bestCatalogCrop.profitPerDay}g/día · Semilla: ${bestCatalogCrop.seedCost}g `;
+        kpiCropSub.textContent = `+${bestCatalogCrop.profitPerDay}g/día · Semilla: ${bestCatalogCrop.seedCost}g`;
       }
     } else {
       if (kpiCrop) kpiCrop.textContent = '—';
       if (kpiCropSub) {
         kpiCropSub.textContent = state.season === 'winter'
           ? 'Sin cultivos de invierno viables hoy'
-          : 'Ningún cultivo alcanza a cosecharse';
+          : (anyCatalogHarvest ? 'Ningún cultivo es rentable hoy' : 'Ningún cultivo alcanza a cosecharse');
       }
     }
     return;
   }
 
   let bestCrop = null;
+  let anyCanHarvest = false;
   let totalInvestment = 0;
   tbody.innerHTML = activeList.map((entry, idx) => {
     const crop = catalog.find((c) => c.id === entry.id);
     if (!crop) return '';
     const m = calcCropMetrics(crop, entry.qty);
     totalInvestment += m.totalCost;
+    if (m.canHarvest) anyCanHarvest = true;
 
-    if (m.canHarvest && (!bestCrop || m.profitPerDay > bestCrop.profitPerDay)) {
+    if (m.canHarvest && m.profitPerDay > 0 && (!bestCrop || m.profitPerDay > bestCrop.profitPerDay)) {
       bestCrop = { name: crop.name, seedCost: crop.seedCost, profitPerDay: m.profitPerDay };
     }
 
@@ -280,12 +285,15 @@ function renderEconomyTable() {
   const kpiCrop = document.getElementById('kpi-best-crop');
   const kpiCropSub = document.getElementById('kpi-best-crop-sub');
   if (bestCrop) {
-    const sign = bestCrop.profitPerDay >= 0 ? '+' : '';
     if (kpiCrop) kpiCrop.textContent = bestCrop.name;
-    if (kpiCropSub) kpiCropSub.textContent = `${sign}${bestCrop.profitPerDay}g/día · Semilla: ${bestCrop.seedCost}g`;
+    if (kpiCropSub) kpiCropSub.textContent = `+${bestCrop.profitPerDay}g/día · Semilla: ${bestCrop.seedCost}g`;
   } else {
     if (kpiCrop) kpiCrop.textContent = '—';
-    if (kpiCropSub) kpiCropSub.textContent = 'Ningún cultivo alcanza a cosecharse';
+    if (kpiCropSub) {
+      kpiCropSub.textContent = anyCanHarvest
+        ? 'Ningún cultivo es rentable hoy'
+        : 'Ningún cultivo alcanza a cosecharse';
+    }
   }
 
   tbody.querySelectorAll('[data-remove-crop]').forEach((btn) => {
@@ -380,7 +388,7 @@ function drawScatterChart() {
 
   let bestPoint = null;
   points.forEach((pt) => {
-    if (pt.canHarvest && (!bestPoint || pt.y > bestPoint.y)) bestPoint = pt;
+    if (pt.canHarvest && pt.y > 0 && (!bestPoint || pt.y > bestPoint.y)) bestPoint = pt;
   });
   if (bestPoint) bestPoint.isBest = true;
 
@@ -451,7 +459,7 @@ function drawScatterChart() {
     ctx.fillRect(padLeft + 1, zeroY, plotW - 1, padTop + plotH - zeroY - 1);
   }
 
-  const ticks = 4;
+  const ticks = plotW < 220 ? 2 : (plotW < 320 ? 3 : 4);
   ctx.font = '600 11px Rubik, sans-serif';
   ctx.fillStyle = '#7e4926';
   for (let i = 1; i <= ticks; i++) {
@@ -503,15 +511,20 @@ function drawScatterChart() {
     const prefix = pt.isBest ? '★ ' : '';
     const label = `${prefix}${pt.name} (${sign}${pt.y}g/d)`;
     const labelW = ctx.measureText(label).width;
-    const drawLeft = px + 11 + labelW > cssW - 6;
-    const lx1 = drawLeft ? px - 11 - labelW : px + 11;
-    const lx2 = drawLeft ? px - 11 : px + 11 + labelW;
+    const spaceRight = Math.max(0, cssW - 6 - (px + 10));
+    const spaceLeft = Math.max(0, (px - 10) - padLeft - 4);
+    const drawLeft = labelW > spaceRight && spaceLeft > spaceRight;
+    const maxLabelW = Math.max(24, drawLeft ? spaceLeft : spaceRight);
+    const drawnW = Math.min(labelW, maxLabelW);
+    const lx1 = drawLeft ? px - 10 - drawnW : px + 10;
+    const lx2 = drawLeft ? px - 10 : px + 10 + drawnW;
     return {
       pt,
       px,
       py,
       label,
       drawLeft,
+      maxLabelW,
       lx1,
       lx2,
       labelY: Math.min(padTop + plotH - 10, Math.max(padTop + 10, py))
@@ -533,7 +546,7 @@ function drawScatterChart() {
 
   chartHitTargets = [];
   plotted.forEach((item) => {
-    const { pt, px, py, label, drawLeft, labelY } = item;
+    const { pt, px, py, label, drawLeft, maxLabelW, labelY } = item;
     const isBad = !pt.canHarvest || pt.y < 0;
     const size = pt.isBest ? 14 : 12;
     const half = size / 2;
@@ -554,7 +567,8 @@ function drawScatterChart() {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isBad ? '#8f1f24' : '#441f0b';
     ctx.textAlign = drawLeft ? 'right' : 'left';
-    ctx.fillText(label, drawLeft ? px - 10 : px + 10, labelY);
+    const labelX = drawLeft ? px - 10 : px + 10;
+    ctx.fillText(label, labelX, labelY, maxLabelW);
 
     chartHitTargets.push({ px, py, radius: 16, pt });
   });
@@ -626,11 +640,15 @@ if (scatterCanvasEl) {
     const hit = findHit(e);
     if (hit) {
       scatterCanvasEl.style.cursor = 'pointer';
-      if (hoveredChartCropId !== hit.pt.id) {
+      const tooltip = document.getElementById('chart-tooltip');
+      const changedPoint = hoveredChartCropId !== hit.pt.id;
+      if (changedPoint) {
         hoveredChartCropId = hit.pt.id;
         drawScatterChart();
       }
-      showChartTooltip(hit, scatterCanvasEl.parentElement);
+      if (changedPoint || (tooltip && tooltip.hidden)) {
+        showChartTooltip(hit, scatterCanvasEl.parentElement);
+      }
     } else {
       scatterCanvasEl.style.cursor = 'default';
       hideChartTooltip();
