@@ -2,7 +2,7 @@ function getChestStockForCcItem(item) {
   if (!item || item.done) return null;
   if (item.isGold && item.goldCost !== null) {
     return state.budget >= item.goldCost
-      ? { status: 'ready', label: 'Te alcanza' }
+      ? { status: 'ready', label: t('cc.canAfford') }
       : null;
   }
   if (!Array.isArray(state.availableItems) || state.availableItems.length === 0) return null;
@@ -16,9 +16,9 @@ function getChestStockForCcItem(item) {
   });
   if (have <= 0) return null;
   if (have >= requiredQty) {
-    return { status: 'ready', label: `En cofres (x${have})` };
+    return { status: 'ready', label: t('cc.inChestsReady', { count: have }) };
   }
-  return { status: 'partial', label: `En cofres (${have}/${requiredQty})` };
+  return { status: 'partial', label: t('cc.inChestsPartial', { have, required: requiredQty }) };
 }
 
 function renderCcStockBadge(item, isBundleComplete = false) {
@@ -26,7 +26,7 @@ function renderCcStockBadge(item, isBundleComplete = false) {
   const stock = getChestStockForCcItem(item);
   if (!stock) return '';
   const cls = stock.status === 'ready' ? 'is-ready' : 'is-partial';
-  return `<span class="cc-stock-badge ${cls}">${stock.label}</span>`;
+  return `<span class="cc-stock-badge ${cls}">${escapeHtml(stock.label)}</span>`;
 }
 
 function ccMatchesSeason(item) {
@@ -34,8 +34,8 @@ function ccMatchesSeason(item) {
 }
 
 function ccSeasonLabel(item) {
-  if (item.seasons.length === 0 || item.seasons.length === 4) return 'Cualquier estación';
-  return item.seasons.map((s) => SEASON_NAMES[s]).join('/');
+  if (item.seasons.length === 0 || item.seasons.length === 4) return t('cc.anySeason');
+  return item.seasons.map((s) => getSeasonName(s)).join('/');
 }
 
 function getBundleStats() {
@@ -63,7 +63,6 @@ function getBundleStats() {
 }
 
 const CC_LIST_INITIAL_COUNT = 6;
-const DEP_EMPTY_MESSAGE = 'Haz clic en "Ver ruta" en cualquier ítem para revisar sus requisitos previos.';
 let ccShowAll = false;
 let selectedCcDepId = null;
 
@@ -74,11 +73,52 @@ function clearDependencyViewer() {
   });
   const viewer = document.getElementById('dependency-viewer');
   if (viewer) {
-    viewer.innerHTML = `<p class="dep-empty">${DEP_EMPTY_MESSAGE}</p>`;
+    viewer.innerHTML = `<p class="dep-empty">${escapeHtml(t('cc.depEmpty'))}</p>`;
   }
   const clearBtn = document.getElementById('clear-dep-btn');
   if (clearBtn) {
     clearBtn.hidden = true;
+  }
+}
+
+function renderDependencyViewer(itemId = null, { scroll = false } = {}) {
+  const viewer = document.getElementById('dependency-viewer');
+  if (!viewer) return;
+
+  const targetId = itemId || selectedCcDepId;
+  if (!targetId) {
+    selectedCcDepId = null;
+    viewer.innerHTML = `<p class="dep-empty">${escapeHtml(t('cc.depEmpty'))}</p>`;
+    const clearBtn = document.getElementById('clear-dep-btn');
+    if (clearBtn) clearBtn.hidden = true;
+    return;
+  }
+
+  const allRows = getAllCcRows();
+  const target = allRows.find((i) => i.id === targetId);
+  if (!target) {
+    if (allRows.length > 0) clearDependencyViewer();
+    return;
+  }
+
+  // Resalta el ítem seleccionado y desplaza la vista hasta el Árbol de Dependencias cuando corresponde.
+  selectedCcDepId = target.id;
+  document.querySelectorAll('li[data-cc-row]').forEach((li) => {
+    li.classList.toggle('is-selected', li.dataset.ccRow === selectedCcDepId);
+  });
+  viewer.innerHTML = `
+    <h3 class="dep-title">${escapeHtml(target.name)} (${escapeHtml(target.reward)})</h3>
+    ${target.deps.length === 0
+      ? `<p class="dep-empty">${escapeHtml(t('cc.depNoPath'))}</p>`
+      : `<ol class="dep-steps">${target.deps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>`}
+  `;
+  const clearBtn = document.getElementById('clear-dep-btn');
+  if (clearBtn) clearBtn.hidden = false;
+  if (scroll) {
+    const depPanel = viewer.closest('.inv-panel') || viewer;
+    if (typeof depPanel.scrollIntoView === 'function') {
+      depPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 }
 
@@ -106,7 +146,7 @@ function showSeasonalFeedback(message, { undoItem = null, isUndo = false } = {})
   box.hidden = false;
   box.innerHTML = `
     <span>${escapeHtml(message)}</span>
-    ${undoItem ? '<button type="button" class="seasonal-undo-btn" id="seasonal-undo-btn">Deshacer</button>' : ''}
+    ${undoItem ? `<button type="button" class="seasonal-undo-btn" id="seasonal-undo-btn">${escapeHtml(t('cc.undoBtn'))}</button>` : ''}
   `;
 
   if (undoItem) {
@@ -119,7 +159,7 @@ function showSeasonalFeedback(message, { undoItem = null, isUndo = false } = {})
         undoItem.done = false;
         renderCommunityCenter();
         scheduleFarmSync();
-        showSeasonalFeedback(`Se desmarcó "${undoItem.name}".`, { isUndo: true });
+        showSeasonalFeedback(t('cc.undoMsg', { name: undoItem.name }), { isUndo: true });
       });
     }
   }
@@ -150,8 +190,8 @@ function syncCcBundleSelect(unlockedMissing) {
     byRoom.get(item.room).bundles.push({ id: String(item.bundleId), name: item.bundle });
   });
 
-  // evita reconstruir el <select> si los lotes visibles no cambiaron
-  const cacheKey = `${unlockedMissing ? '1' : '0'}:${[...seenBundles].join(',')}`;
+  // evita reconstruir el <select> si el idioma y los lotes visibles no cambiaron
+  const cacheKey = `${getLang()}:${unlockedMissing ? '1' : '0'}:${[...seenBundles].join(',')}`;
   if (cacheKey === lastCcBundleSelectKey) return;
   lastCcBundleSelectKey = cacheKey;
 
@@ -167,7 +207,7 @@ function syncCcBundleSelect(unlockedMissing) {
     })
     .join('');
 
-  bundleSelect.innerHTML = `<option value="all">Todos los lotes</option>${groupsHtml}`;
+  bundleSelect.innerHTML = `<option value="all">${escapeHtml(t('cc.filterAllBundles'))}</option>${groupsHtml}`;
   bundleSelect.value = previous !== 'all' && seenBundles.has(Number(previous)) ? previous : 'all';
 }
 
@@ -184,14 +224,14 @@ function renderCommunityCenter() {
 
   if (ccItems.length === 0) {
     const message = bundlesLoadFailed
-      ? 'No se pudieron cargar los lotes del Centro Cívico. Revisa que el servidor esté funcionando.'
-      : 'Cargando lotes del Centro Cívico...';
+      ? t('cc.loadError')
+      : t('cc.loadingBundles');
     if (kpiProgress) kpiProgress.textContent = '—';
-    if (kpiSub) kpiSub.textContent = bundlesLoadFailed ? 'Sin datos del Centro Cívico' : 'Cargando...';
+    if (kpiSub) kpiSub.textContent = bundlesLoadFailed ? t('kpi.noCcData') : t('kpi.loading');
     if (globalBadge) globalBadge.textContent = '—';
-    if (summaryList) summaryList.innerHTML = `<li><small>${message}</small></li>`;
-    if (rewardsGrid) rewardsGrid.innerHTML = `<p class="dep-empty">${message}</p>`;
-    if (fullList) fullList.innerHTML = `<li><small>${message}</small></li>`;
+    if (summaryList) summaryList.innerHTML = `<li><small>${escapeHtml(message)}</small></li>`;
+    if (rewardsGrid) rewardsGrid.innerHTML = `<p class="dep-empty">${escapeHtml(message)}</p>`;
+    if (fullList) fullList.innerHTML = `<li><small>${escapeHtml(message)}</small></li>`;
     if (fullListActions) {
       fullListActions.hidden = true;
       fullListActions.innerHTML = '';
@@ -214,8 +254,8 @@ function renderCommunityCenter() {
   const isMissingDone = unlockedMissing && missingDoneCount >= missingRequired;
 
   if (kpiProgress) kpiProgress.textContent = `${pct}%`;
-  if (kpiSub) kpiSub.textContent = `${completeBundles} de ${totalBundles} lotes completos`;
-  if (globalBadge) globalBadge.textContent = `${pct}% Completado`;
+  if (kpiSub) kpiSub.textContent = t('kpi.ccSub', { done: completeBundles, total: totalBundles });
+  if (globalBadge) globalBadge.textContent = t('cc.pctCompleted', { pct });
 
   // excluye ítems de cualquier estación (length 0 o 4) porque no corren peligro de pasar
   if (summaryList) {
@@ -226,7 +266,7 @@ function renderCommunityCenter() {
       i.seasons.includes(state.season)
     );
     summaryList.innerHTML = seasonalItems.length === 0
-      ? '<li><small>Nada urgente en esta estación.</small></li>'
+      ? `<li><small>${escapeHtml(t('cc.nothingUrgent'))}</small></li>`
       : seasonalItems.slice(0, 5).map((item) => `
     <li class="${item.done ? 'completed' : ''}">
       <label>
@@ -251,27 +291,30 @@ function renderCommunityCenter() {
           notice.style.marginBottom = '0.75rem';
           rewardsGrid.parentElement.insertBefore(notice, rewardsGrid);
         }
-        notice.textContent = 'Esta partida usa lotes distintos a los estándar (por mods o lotes remezclados). Solo se muestran los ítems estándar, así que el progreso puede no ser exacto.';
+        notice.textContent = t('cc.modsNotice');
       } else if (notice) {
         notice.remove();
       }
     }
 
-    const rooms = {};
+    const rooms = new Map();
     CC_AREA_ROOMS.forEach((room) => {
-      rooms[room] = { roomName: room, roomReward: room, total: 0, done: 0 };
+      rooms.set(room, { roomName: room, roomReward: room, total: 0, done: 0 });
     });
     bundleStats.forEach((s) => {
-      if (!rooms[s.room]) rooms[s.room] = { roomName: s.roomName, roomReward: s.roomReward, total: 0, done: 0 };
-      rooms[s.room].roomName = s.roomName;
-      rooms[s.room].roomReward = s.roomReward;
-      rooms[s.room].total += 1;
-      if (s.complete) rooms[s.room].done += 1;
+      if (!rooms.has(s.room)) {
+        rooms.set(s.room, { roomName: s.roomName, roomReward: s.roomReward, total: 0, done: 0 });
+      }
+      const entry = rooms.get(s.room);
+      entry.roomName = s.roomName;
+      entry.roomReward = s.roomReward;
+      entry.total += 1;
+      if (s.complete) entry.done += 1;
     });
 
-    const cards = Object.entries(rooms)
-      .filter(([, stats]) => stats.total > 0)
-      .map(([, stats]) => {
+    const cards = [...rooms.values()]
+      .filter((stats) => stats.total > 0)
+      .map((stats) => {
         const rPct = Math.round((stats.done / stats.total) * 100);
         return `
       <div class="inv-slot reward-card">
@@ -331,7 +374,7 @@ function renderCommunityCenter() {
     filtered.sort((a, b) => itemSortRank(a) - itemSortRank(b));
 
     if (filtered.length === 0) {
-      fullList.innerHTML = '<li><small>No hay ítems para este filtro.</small></li>';
+      fullList.innerHTML = `<li><small>${escapeHtml(t('cc.emptyFilter'))}</small></li>`;
       if (fullListActions) {
         fullListActions.hidden = true;
         fullListActions.innerHTML = '';
@@ -350,14 +393,14 @@ function renderCommunityCenter() {
         ].filter(Boolean).join(' ');
         return `
     <li class="${classes}" data-cc-row="${escapeHtml(item.id)}">
-      <label ${isLocked ? 'title="Ya entregado en tu partida"' : ''}>
+      <label ${isLocked ? `title="${escapeHtml(t('cc.lockedFromSaveTitle'))}"` : ''}>
         <input type="checkbox" data-cc-toggle="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
         <span class="item-info">
           <span class="cc-item-head"><strong>${escapeHtml(item.name)} (${escapeHtml(ccSeasonLabel(item))})</strong>${renderCcStockBadge(item, isBundleDone)}</span>
           <small>${escapeHtml(item.bundle)} · ${escapeHtml(item.note)}</small>
         </span>
       </label>
-      <button type="button" class="btn-mini" data-cc-dep="${escapeHtml(item.id)}">Ver ruta</button>
+      <button type="button" class="btn-mini" data-cc-dep="${escapeHtml(item.id)}">${escapeHtml(t('cc.viewPathBtn'))}</button>
     </li>
   `;
       }).join('');
@@ -366,7 +409,8 @@ function renderCommunityCenter() {
         if (selectedBundle === 'all' && filtered.length > CC_LIST_INITIAL_COUNT) {
           const remaining = filtered.length - CC_LIST_INITIAL_COUNT;
           fullListActions.hidden = false;
-          fullListActions.innerHTML = `<button type="button" class="wood-btn" id="cc-toggle-more-btn">${ccShowAll ? 'Ver menos' : `Ver más (${remaining} restantes)`}</button>`;
+          const toggleLabel = ccShowAll ? t('cc.showLess') : t('cc.showMore', { remaining });
+          fullListActions.innerHTML = `<button type="button" class="wood-btn" id="cc-toggle-more-btn">${escapeHtml(toggleLabel)}</button>`;
           document.getElementById('cc-toggle-more-btn').addEventListener('click', () => {
             ccShowAll = !ccShowAll;
             renderCommunityCenter();
@@ -397,8 +441,8 @@ function renderCommunityCenter() {
       if (isFromSeasonal && target.done) {
         const isBundleNowComplete = !wasBundleComplete && getBundleStats().get(target.bundleId)?.complete;
         const msg = isBundleNowComplete
-          ? `✓ ${target.name} obtenido · ¡Lote "${target.bundle}" completado!`
-          : `✓ ${target.name} marcado como obtenido`;
+          ? t('cc.bundleCompletedFeedback', { name: target.name, bundle: target.bundle })
+          : t('cc.itemObtainedFeedback', { name: target.name });
 
         showSeasonalFeedback(msg, { undoItem: target });
 
@@ -409,7 +453,7 @@ function renderCommunityCenter() {
           if (!li.querySelector('.obtained-badge')) {
             const badge = document.createElement('span');
             badge.className = 'obtained-badge';
-            badge.textContent = '¡Obtenido!';
+            badge.textContent = t('cc.obtainedBadge');
             li.appendChild(badge);
           }
         }
@@ -429,26 +473,7 @@ function renderCommunityCenter() {
 
   document.querySelectorAll('[data-cc-dep]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = allCcRows.find((i) => i.id === btn.dataset.ccDep);
-      const viewer = document.getElementById('dependency-viewer');
-      if (!target || !viewer) return;
-      // Resalta el ítem seleccionado y desplaza la vista hasta el Árbol de Dependencias.
-      selectedCcDepId = target.id;
-      document.querySelectorAll('li[data-cc-row]').forEach((li) => {
-        li.classList.toggle('is-selected', li.dataset.ccRow === selectedCcDepId);
-      });
-      viewer.innerHTML = `
-        <h3 class="dep-title">${escapeHtml(target.name)} (${escapeHtml(target.reward)})</h3>
-        ${target.deps.length === 0
-          ? '<p class="dep-empty">Todavía no hay una ruta escrita para este ítem.</p>'
-          : `<ol class="dep-steps">${target.deps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>`}
-      `;
-      const clearBtn = document.getElementById('clear-dep-btn');
-      if (clearBtn) clearBtn.hidden = false;
-      const depPanel = viewer.closest('.inv-panel') || viewer;
-      if (typeof depPanel.scrollIntoView === 'function') {
-        depPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      renderDependencyViewer(btn.dataset.ccDep, { scroll: true });
     });
   });
 }

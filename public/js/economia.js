@@ -154,8 +154,8 @@ function calcCropMetrics(crop, qty) {
     : 0;
   const lastDayToPlant = 28 - effectiveGrow;
   const lastDayLabel = extraSeasons > 0
-    ? `${SEASON_NAMES[lastSeason]} ${lastDayToPlant}`
-    : `Día ${lastDayToPlant}`;
+    ? t('econ.lastDayMultiSeason', { season: getSeasonName(lastSeason), day: lastDayToPlant })
+    : t('econ.lastDaySingle', { day: lastDayToPlant });
 
   return {
     effectiveGrow,
@@ -175,7 +175,14 @@ function populateCropSelect() {
   const select = document.getElementById('crop-select');
   const allowed = getSeasonCrops(state.season);
   select.innerHTML = allowed
-    .map((c) => `<option value="${escapeHtml(c.id)}" data-icon="${escapeHtml(getCropIconUrl(c))}">${escapeHtml(c.name)} (${c.seedCost}g · ${c.growDays}d)</option>`)
+    .map((c) => {
+      const label = t('econ.cropOption', {
+        name: c.name,
+        cost: formatNumber(c.seedCost),
+        days: c.growDays
+      });
+      return `<option value="${escapeHtml(c.id)}" data-icon="${escapeHtml(getCropIconUrl(c))}">${escapeHtml(label)}</option>`;
+    })
     .join('');
   refreshIconSelect(select);
 }
@@ -185,28 +192,29 @@ function renderEconomyTable() {
   const catalog = getSeasonCrops(state.season);
   const activeList = state.activeCropsBySeason[state.season] || [];
   const daysLeft = 28 - state.day;
+  const seasonLabel = getSeasonName(state.season);
 
-  const daysLabel = daysLeft === 1 ? 'Queda 1 día' : `Quedan ${daysLeft} días`;
-  document.getElementById('days-left-badge').textContent = `${daysLabel} en ${SEASON_NAMES[state.season]}`;
-  document.getElementById('econ-season-pill').textContent = `Solo cultivos de ${SEASON_NAMES[state.season]}`;
+  document.getElementById('days-left-badge').textContent = daysLeft === 1
+    ? t('econ.daysLeftOne', { season: seasonLabel })
+    : t('econ.daysLeftMany', { days: daysLeft, season: seasonLabel });
+  document.getElementById('econ-season-pill').textContent = t('econ.seasonPillOnly', { season: seasonLabel });
   const budgetBar = document.getElementById('econ-budget-summary');
 
   if (cropsLoadFailed && cropsCatalog.length === 0) {
-    tbody.innerHTML =
-      '<tr><td colspan="9">No se pudo cargar el catálogo de cultivos. Revisa que el servidor esté funcionando.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="9">${escapeHtml(t('econ.loadError'))}</td></tr>`;
     if (budgetBar) budgetBar.hidden = true;
     const kpiCrop = document.getElementById('kpi-best-crop');
     const kpiCropSub = document.getElementById('kpi-best-crop-sub');
     if (kpiCrop) kpiCrop.textContent = '—';
-    if (kpiCropSub) kpiCropSub.textContent = 'Sin datos de cultivos';
+    if (kpiCropSub) kpiCropSub.textContent = t('kpi.noCropsData');
     return;
   }
 
   if (activeList.length === 0) {
     const emptyMessage = state.season === 'winter'
-      ? 'En invierno casi no hay semillas que comprar con oro (solo el higo chumbo); las demás se consiguen por trueque.'
-      : 'No hay cultivos agregados para esta estación. Agrega semillas arriba para simular tu inversión.';
-    tbody.innerHTML = `<tr><td colspan="9">${emptyMessage}</td></tr>`;
+      ? t('econ.emptyWinter')
+      : t('econ.emptySeason');
+    tbody.innerHTML = `<tr><td colspan="9">${escapeHtml(emptyMessage)}</td></tr>`;
     if (budgetBar) budgetBar.hidden = true;
     const kpiCrop = document.getElementById('kpi-best-crop');
     const kpiCropSub = document.getElementById('kpi-best-crop-sub');
@@ -222,14 +230,17 @@ function renderEconomyTable() {
     if (bestCatalogCrop) {
       if (kpiCrop) kpiCrop.textContent = bestCatalogCrop.name;
       if (kpiCropSub) {
-        kpiCropSub.textContent = `+${bestCatalogCrop.profitPerDay}g/día · Semilla: ${bestCatalogCrop.seedCost}g`;
+        kpiCropSub.textContent = t('kpi.bestCropSub', {
+          profit: formatNumber(bestCatalogCrop.profitPerDay),
+          cost: formatNumber(bestCatalogCrop.seedCost)
+        });
       }
     } else {
       if (kpiCrop) kpiCrop.textContent = '—';
       if (kpiCropSub) {
         kpiCropSub.textContent = state.season === 'winter'
-          ? 'Sin cultivos de invierno viables hoy'
-          : (anyCatalogHarvest ? 'Ningún cultivo es rentable hoy' : 'Ningún cultivo alcanza a cosecharse');
+          ? t('econ.winterNoViable')
+          : (anyCatalogHarvest ? t('econ.noneProfitableToday') : t('econ.noneCanHarvestToday'));
       }
     }
     return;
@@ -249,23 +260,24 @@ function renderEconomyTable() {
       bestCrop = { name: crop.name, seedCost: crop.seedCost, profitPerDay: m.profitPerDay };
     }
 
+    const nextSeasonLabel = getSeasonName(m.lastSeason);
     const multiTag = m.extraSeasons > 0
-      ? `<span class="multi-season-tag" title="Sobrevive hasta ${SEASON_NAMES[m.lastSeason]}">+${SEASON_NAMES[m.lastSeason]}</span>`
+      ? `<span class="multi-season-tag" title="${escapeHtml(t('econ.survivesUntil', { season: nextSeasonLabel }))}">+${escapeHtml(nextSeasonLabel)}</span>`
       : '';
 
     return `
       <tr>
         <td><strong>${escapeHtml(crop.name)}</strong>${multiTag}</td>
-        <td>${entry.qty}</td>
-        <td>${m.totalCost.toLocaleString()}g</td>
+        <td>${formatNumber(entry.qty)}</td>
+        <td>${escapeHtml(formatNumber(m.totalCost))}g</td>
         <td>${m.effectiveGrow}d${crop.regrow ? ` (+${crop.regrow}d)` : ''}</td>
-        <td>${m.lastDayLabel}</td>
-        <td><strong>${m.profitPerDay}g/día</strong></td>
-        <td>${m.totalProfit.toLocaleString()}g</td>
+        <td>${escapeHtml(m.lastDayLabel)}</td>
+        <td><strong>${escapeHtml(formatNumber(m.profitPerDay))}${escapeHtml(t('econ.unitPerDay'))}</strong></td>
+        <td>${escapeHtml(formatNumber(m.totalProfit))}g</td>
         <td class="${m.canHarvest ? 'status-ok' : 'status-late'}">
-          ${m.canHarvest ? 'A tiempo' : 'Fuera de plazo'}
+          ${escapeHtml(m.canHarvest ? t('econ.statusOnTime') : t('econ.statusOutOfTime'))}
         </td>
-        <td><button type="button" class="btn-mini" data-remove-crop="${idx}">Quitar</button></td>
+        <td><button type="button" class="btn-mini" data-remove-crop="${idx}">${escapeHtml(t('econ.removeBtn'))}</button></td>
       </tr>
     `;
   }).join('');
@@ -275,12 +287,17 @@ function renderEconomyTable() {
     const isOver = remaining < 0;
     budgetBar.hidden = false;
     budgetBar.classList.toggle('is-over-budget', isOver);
+    const totalsHtml = t('econ.budgetTotalsHtml', {
+      investment: escapeHtml(formatNumber(totalInvestment)),
+      budget: escapeHtml(formatNumber(state.budget))
+    });
+    const statusText = isOver
+      ? t('econ.budgetMissing', { amount: formatNumber(Math.abs(remaining)) })
+      : t('econ.budgetRemaining', { amount: formatNumber(remaining) });
     budgetBar.innerHTML = `
-      <span>Inversión total: <strong>${totalInvestment.toLocaleString()}g</strong> · Fondos: <strong>${state.budget.toLocaleString()}g</strong></span>
+      <span>${totalsHtml}</span>
       <span class="${isOver ? 'budget-status-over' : 'budget-status-ok'}">
-        ${isOver
-          ? `Te faltan ${Math.abs(remaining).toLocaleString()}g para cubrir estas semillas`
-          : `Te sobran ${remaining.toLocaleString()}g tras sembrar`}
+        ${escapeHtml(statusText)}
       </span>
     `;
   }
@@ -289,13 +306,18 @@ function renderEconomyTable() {
   const kpiCropSub = document.getElementById('kpi-best-crop-sub');
   if (bestCrop) {
     if (kpiCrop) kpiCrop.textContent = bestCrop.name;
-    if (kpiCropSub) kpiCropSub.textContent = `+${bestCrop.profitPerDay}g/día · Semilla: ${bestCrop.seedCost}g`;
+    if (kpiCropSub) {
+      kpiCropSub.textContent = t('kpi.bestCropSub', {
+        profit: formatNumber(bestCrop.profitPerDay),
+        cost: formatNumber(bestCrop.seedCost)
+      });
+    }
   } else {
     if (kpiCrop) kpiCrop.textContent = '—';
     if (kpiCropSub) {
       kpiCropSub.textContent = anyCanHarvest
-        ? 'Ningún cultivo es rentable hoy'
-        : 'Ningún cultivo alcanza a cosecharse';
+        ? t('econ.noneProfitableToday')
+        : t('econ.noneCanHarvestToday');
     }
   }
 
@@ -414,11 +436,11 @@ function drawScatterChart() {
   ctx.font = '700 11px Rubik, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
-  ctx.fillText('Ganancia/día (g/d)', 4, padTop - 8);
+  ctx.fillText(t('econ.axisY'), 4, padTop - 8);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
-  ctx.fillText('Costo por semilla (g)', padLeft + plotW / 2, cssH - 2);
+  ctx.fillText(t('econ.axisX'), padLeft + plotW / 2, cssH - 2);
 
   if (points.length === 0) {
     chartHitTargets = [];
@@ -429,7 +451,7 @@ function drawScatterChart() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      'Agrega cultivos en la pestaña Economía para graficar',
+      t('econ.chartEmpty'),
       padLeft + plotW / 2,
       padTop + plotH / 2,
       plotW - 24
@@ -444,7 +466,7 @@ function drawScatterChart() {
     ctx.font = '600 10.5px Rubik, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('↑ Más rentable · ← Más barato', padLeft + plotW, padTop - 8);
+    ctx.fillText(t('econ.chartHint'), padLeft + plotW, padTop - 8);
   }
 
   // eje Y admite ganancia negativa (ej. Grano de café cuesta 2500g)
@@ -482,11 +504,11 @@ function drawScatterChart() {
 
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(valY)}g/d`, padLeft - 6, gy);
+    ctx.fillText(`${formatNumber(Math.round(valY))}g/d`, padLeft - 6, gy);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(`${Math.round(maxX * ratio)}g`, gx, padTop + plotH + 6);
+    ctx.fillText(`${formatNumber(Math.round(maxX * ratio))}g`, gx, padTop + plotH + 6);
   }
 
   if (minY < 0) {
@@ -587,14 +609,14 @@ function showChartTooltip(hit, container) {
   const signDay = pt.y > 0 ? '+' : '';
   const signTot = pt.totalProfit > 0 ? '+' : '';
   const statusHtml = pt.canHarvest
-    ? `<span class="status-ok">A tiempo · Último día: ${pt.lastDayLabel}</span>`
-    : '<span class="status-late">Fuera de plazo (no alcanza a cosecharse)</span>';
+    ? `<span class="status-ok">${escapeHtml(t('econ.tooltipOnTime', { day: pt.lastDayLabel }))}</span>`
+    : `<span class="status-late">${escapeHtml(t('econ.tooltipOutOfTime'))}</span>`;
 
   tooltip.innerHTML = `
     <strong class="chart-tooltip-title">${pt.isBest ? '★ ' : ''}${escapeHtml(pt.name)}</strong>
-    <div>Semilla: <strong>${pt.x.toLocaleString()}g</strong> · Crecimiento: ${pt.effectiveGrow}d${pt.regrow ? ` (+${pt.regrow}d)` : ''}</div>
-    <div>Ganancia diaria: <strong>${signDay}${pt.y}g/día</strong></div>
-    <div>Total (${pt.qty} sem.): <strong>${signTot}${pt.totalProfit.toLocaleString()}g</strong></div>
+    <div>${escapeHtml(t('econ.tooltipSeed'))} <strong>${escapeHtml(formatNumber(pt.x))}g</strong> · ${escapeHtml(t('econ.tooltipGrowth'))} ${pt.effectiveGrow}d${pt.regrow ? ` (+${pt.regrow}d)` : ''}</div>
+    <div>${escapeHtml(t('econ.tooltipDailyProfit'))} <strong>${signDay}${escapeHtml(formatNumber(pt.y))}${escapeHtml(t('econ.unitPerDay'))}</strong></div>
+    <div>${escapeHtml(t('econ.tooltipTotal', { qty: formatNumber(pt.qty) }))} <strong>${signTot}${escapeHtml(formatNumber(pt.totalProfit))}g</strong></div>
     <div>${statusHtml}</div>
   `;
   tooltip.hidden = false;

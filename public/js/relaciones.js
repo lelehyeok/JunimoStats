@@ -3,9 +3,12 @@ function renderRelations() {
   const resultsBox = document.getElementById('villager-results');
   const summaryBox = document.getElementById('summary-villager-results');
 
-  tagsBox.innerHTML = state.chestItems.map((item, idx) => `
-    <span class="inv-tag" title="${escapeHtml(item)}"><span class="inv-tag-text">${escapeHtml(item)}</span> <button type="button" data-remove-tag="${idx}" aria-label="Quitar ${escapeHtml(item)}">x</button></span>
-  `).join('');
+  tagsBox.innerHTML = state.chestItems.map((item, idx) => {
+    const displayName = resolveGiftDisplayName(item);
+    return `
+    <span class="inv-tag" title="${escapeHtml(displayName)}"><span class="inv-tag-text">${escapeHtml(displayName)}</span> <button type="button" data-remove-tag="${idx}" aria-label="${escapeHtml(t('rel.removeTagAria', { item: displayName }))}">x</button></span>
+  `;
+  }).join('');
 
   tagsBox.querySelectorAll('[data-remove-tag]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -16,12 +19,12 @@ function renderRelations() {
   });
 
   if (villagersLoadFailed && villagers.length === 0) {
-    const errHtml = '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
+    const errHtml = `<p class="dep-empty">${escapeHtml(t('rel.loadError'))}</p>`;
     resultsBox.innerHTML = errHtml;
     summaryBox.innerHTML = errHtml;
     const calcSelect = document.getElementById('calc-villager');
     if (calcSelect) {
-      calcSelect.innerHTML = '<option value="">Sin datos de aldeanos</option>';
+      calcSelect.innerHTML = `<option value="">${escapeHtml(t('rel.noDataOption'))}</option>`;
       refreshIconSelect(calcSelect);
     }
     const bdayBanner = document.getElementById('birthday-banner');
@@ -30,15 +33,28 @@ function renderRelations() {
       bdayBanner.innerHTML = '';
     }
     document.getElementById('kpi-next-bday').textContent = '—';
-    document.getElementById('kpi-next-bday-sub').textContent = 'Sin datos de aldeanos';
+    document.getElementById('kpi-next-bday-sub').textContent = t('kpi.noVillagersData');
     renderSharedTastes();
     return;
   }
 
   const visible = getVisibleVillagers();
-  const normalized = state.chestItems.map(normalizeText);
+  const chestItemIds = new Set();
+  const chestNormalizedNames = new Set();
+  state.chestItems.forEach((chestName) => {
+    const itemId = resolveGiftItemId(chestName);
+    if (itemId) chestItemIds.add(itemId);
+    const displayNorm = normalizeText(resolveGiftDisplayName(chestName));
+    if (displayNorm) chestNormalizedNames.add(displayNorm);
+    const rawNorm = normalizeText(String(chestName || ''));
+    if (rawNorm) chestNormalizedNames.add(rawNorm);
+  });
+
   const matches = visible.map((v) => {
-    const loved = v.loves.filter((gift) => normalized.includes(normalizeText(gift.name)));
+    const loved = v.loves.filter((gift) => {
+      if (gift.itemId && chestItemIds.has(String(gift.itemId))) return true;
+      return chestNormalizedNames.has(normalizeText(gift.name));
+    });
     return { name: v.name, loved: loved.map((gift) => gift.name) };
   }).filter((m) => m.loved.length > 0);
 
@@ -46,10 +62,10 @@ function renderRelations() {
     ? matches.map((m) => `
         <div class="inv-slot villager-slot">
           <strong>${escapeHtml(m.name)}</strong>
-          <span class="match-love">Ama: ${m.loved.map(escapeHtml).join(', ')}</span>
+          <span class="match-love">${escapeHtml(t('rel.lovesLabel'))} ${m.loved.map(escapeHtml).join(', ')}</span>
         </div>
       `).join('')
-    : '<p class="dep-empty">Agrega ítems como Café, Amatista, Vino o Queso de cabra para encontrar coincidencias.</p>';
+    : `<p class="dep-empty">${escapeHtml(t('rel.emptyChestHint'))}</p>`;
 
   resultsBox.innerHTML = cardsHtml;
   summaryBox.innerHTML = cardsHtml;
@@ -65,8 +81,9 @@ function renderRelations() {
   const bdayBanner = document.getElementById('birthday-banner');
   if (bdayBanner) {
     if (todayBdays.length > 0) {
-      const names = todayBdays.map((v) => escapeHtml(v.name)).join(' y ');
-      bdayBanner.innerHTML = `<img class="pixel-icon-sm" src="assets/img/HeartIconLarge.png" alt=""><span>¡Hoy es cumpleaños de ${names}!</span>`;
+      const names = todayBdays.map((v) => v.name).join(t('rel.andJoiner'));
+      const bannerText = t('rel.birthdayBanner', { names });
+      bdayBanner.innerHTML = `<img class="pixel-icon-sm" src="assets/img/HeartIconLarge.png" alt=""><span>${escapeHtml(bannerText)}</span>`;
       bdayBanner.hidden = false;
     } else {
       bdayBanner.hidden = true;
@@ -80,13 +97,16 @@ function renderRelations() {
   if (nextBday) {
     const isToday = daysUntilBirthday(nextBday) === 0;
     const when = isToday
-      ? '¡Hoy!'
+      ? t('rel.today')
       : (nextBday.birthday.season === state.season
-          ? `Día ${nextBday.birthday.day}`
-          : `${SEASON_NAMES[nextBday.birthday.season]} ${nextBday.birthday.day}`);
+          ? t('rel.birthdayDaySameSeason', { day: nextBday.birthday.day })
+          : t('rel.birthdaySeasonDay', {
+              season: getSeasonName(nextBday.birthday.season),
+              day: nextBday.birthday.day
+            }));
     kpiNextBdayEl.textContent = `${nextBday.name} (${when})`;
     document.getElementById('kpi-next-bday-sub').textContent =
-      `Ama: ${nextBday.loves.slice(0, 2).map((gift) => gift.name).join(', ')}`;
+      `${t('rel.lovesLabel')} ${nextBday.loves.slice(0, 2).map((gift) => gift.name).join(', ')}`;
     if (kpiBdayCard) kpiBdayCard.classList.toggle('is-birthday-today', isToday);
   } else {
     kpiNextBdayEl.textContent = '—';
@@ -104,9 +124,9 @@ function renderSharedTastes() {
 
   if (villagersLoadFailed && villagers.length === 0) {
     if (sharedGrid) {
-      sharedGrid.innerHTML = '<p class="dep-empty">No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.</p>';
+      sharedGrid.innerHTML = `<p class="dep-empty">${escapeHtml(t('rel.loadError'))}</p>`;
     }
-    select.innerHTML = '<option value="">Sin datos de aldeanos</option>';
+    select.innerHTML = `<option value="">${escapeHtml(t('rel.noDataOption'))}</option>`;
     refreshIconSelect(select);
     return;
   }
@@ -114,7 +134,7 @@ function renderSharedTastes() {
   const visible = getVisibleVillagers();
   const chosen = visible.find((v) => v.key === select.value);
   if (!chosen) {
-    sharedGrid.innerHTML = '<p class="dep-empty">Elige un aldeano para ver con quién comparte gustos.</p>';
+    sharedGrid.innerHTML = `<p class="dep-empty">${escapeHtml(t('rel.sharedEmptySelect'))}</p>`;
     return;
   }
 
@@ -127,16 +147,16 @@ function renderSharedTastes() {
         .map((v) => v.name)
     }))
     .filter((gift) => gift.others.length > 0)
-    .sort((a, b) => b.others.length - a.others.length || a.name.localeCompare(b.name, 'es'));
+    .sort((a, b) => b.others.length - a.others.length || a.name.localeCompare(b.name, getLang()));
 
   sharedGrid.innerHTML = shared.length
     ? shared.map((gift) => `
         <div class="inv-slot graph-node-card">
           <span class="graph-node-title">${escapeHtml(gift.name)}</span>
-          <span class="graph-links">Lo comparte con: ${gift.others.map(escapeHtml).join(' · ')}</span>
+          <span class="graph-links">${escapeHtml(t('rel.sharedWith'))} ${gift.others.map(escapeHtml).join(' · ')}</span>
         </div>
       `).join('')
-    : `<p class="dep-empty">Ningún regalo de ${escapeHtml(chosen.name)} lo ama otro aldeano visible.</p>`;
+    : `<p class="dep-empty">${escapeHtml(t('rel.sharedNone', { name: chosen.name }))}</p>`;
 }
 
 const sharedVillagerSelect = document.getElementById('shared-villager-select');
@@ -161,16 +181,20 @@ function addChestTag() {
   const val = input.value.trim().slice(0, MAX_SEARCH_LENGTH);
   if (!val) return;
 
-  const norm = normalizeText(val);
-  const officialName = validGiftNameByNorm.get(norm);
-  if (!officialName) {
-    showGiftInputError('Ese objeto no existe en el catálogo de regalos amados. Elige uno de la lista.');
+  const resolved = resolveGiftInput(val);
+  if (!resolved) {
+    showGiftInputError(t('rel.invalidGiftError'));
     return;
   }
 
   clearGiftInputError();
-  if (!state.chestItems.some((i) => normalizeText(i) === norm)) {
-    state.chestItems.push(officialName);
+  const isDuplicate = resolved.itemId
+    ? state.chestItems.some((existing) => resolveGiftItemId(existing) === resolved.itemId)
+    : state.chestItems.some(
+        (existing) => normalizeText(resolveGiftDisplayName(existing)) === normalizeText(resolved.displayName)
+      );
+  if (!isDuplicate) {
+    state.chestItems.push(resolved.displayName);
     scheduleFarmSync();
   }
   input.value = '';
@@ -258,7 +282,7 @@ const BIRTHDAY_PTS_BY_GIFT_TIER = {
 function updateHeartCalculator() {
   const out = document.getElementById('heart-calc-text');
   if (villagersLoadFailed && villagers.length === 0) {
-    if (out) out.textContent = 'No se pudieron cargar los aldeanos. Revisa que el servidor esté funcionando.';
+    if (out) out.textContent = t('rel.loadError');
     return;
   }
 
@@ -280,13 +304,16 @@ function updateHeartCalculator() {
     if (!isBirthdayToday) {
       birthdayCheckbox.checked = false;
       const bdayText = villager?.birthday
-        ? `${SEASON_NAMES[villager.birthday.season]} ${villager.birthday.day}`
+        ? t('rel.birthdaySeasonDay', {
+            season: getSeasonName(villager.birthday.season),
+            day: villager.birthday.day
+          })
         : '';
       birthdayCheckbox.title = bdayText
-        ? `Solo disponible el día de su cumpleaños (${bdayText})`
+        ? t('rel.bdayOnlyTooltip', { date: bdayText })
         : '';
     } else {
-      birthdayCheckbox.title = `¡Hoy es el cumpleaños de ${villager.name}!`;
+      birthdayCheckbox.title = t('rel.bdayTodayTooltip', { name: villager.name });
     }
     if (birthdayCheckbox.parentElement) {
       birthdayCheckbox.parentElement.title = birthdayCheckbox.title;
@@ -317,7 +344,7 @@ function updateHeartCalculator() {
   // Amistad 101 aplica +10% con truncamiento entero (Math.floor)
   const ptsPerGift = hasFriendshipBook ? Math.floor((basePtsPerGift * 11) / 10) : basePtsPerGift;
   const birthdayPts = hasFriendshipBook ? Math.floor((baseBirthdayPts * 11) / 10) : baseBirthdayPts;
-  const bookSuffix = hasFriendshipBook ? ' · incluye +10% de Amistad 101' : '';
+  const bookSuffix = hasFriendshipBook ? t('rel.bookSuffix') : '';
   const rawTarget = Number(targetInput.value);
   const fallbackTarget = Math.min(inputMax, Math.max(targetMin, Math.min(8, inputMax)));
   const wantedTarget = Number.isFinite(rawTarget) && rawTarget > 0
@@ -331,41 +358,71 @@ function updateHeartCalculator() {
 
   const usingSavedPts = Boolean(currentInput.dataset.points);
   if (saved && usingSavedPts) {
-    lines.push(`Según tu partida tienes ${saved.points} puntos (${Math.floor(saved.points / 250)} corazones).`);
+    lines.push(escapeHtml(t('rel.savedPointsExact', {
+      points: saved.points,
+      hearts: Math.floor(saved.points / 250)
+    })));
   } else if (saved) {
-    lines.push(`En tu partida tienes ${saved.points} puntos (${Math.floor(saved.points / 250)} corazones); simulando desde ${Math.floor(currentPts / 250)}.`);
+    lines.push(escapeHtml(t('rel.savedPointsSimulated', {
+      points: saved.points,
+      hearts: Math.floor(saved.points / 250),
+      simHearts: Math.floor(currentPts / 250)
+    })));
   }
 
   const neededPts = target * 250 - currentPts;
   if (neededPts <= 0) {
-    lines.push(
+    lines.push(escapeHtml(
       wantedTarget > cap
-        ? `Ya alcanzaste el tope actual de ${cap} corazones.`
-        : 'Ya alcanzaste esa meta de corazones.'
-    );
+        ? t('rel.capReached', { cap })
+        : t('rel.goalReached')
+    ));
   } else if (includeBirthday) {
     const remainingAfterBday = Math.max(0, neededPts - birthdayPts);
     if (remainingAfterBday === 0) {
-      lines.push(`Necesitas ${neededPts} puntos: te basta 1 regalo en su cumpleaños (+${birthdayPts} pts${bookSuffix}).`);
+      lines.push(escapeHtml(t('rel.bdayGiftOnly', {
+        pts: neededPts,
+        bdayPts: birthdayPts,
+        bookSuffix
+      })));
     } else {
       const restGifts = Math.ceil(remainingAfterBday / ptsPerGift);
       const weeks = Math.ceil(restGifts / 2);
-      lines.push(`Necesitas ${neededPts} puntos: 1 regalo en su cumpleaños (+${birthdayPts} pts) + ${restGifts} ${restGifts === 1 ? 'regalo normal' : 'regalos normales'} (${weeks} ${weeks === 1 ? 'semana' : 'semanas'}${bookSuffix}).`);
+      const giftWord = t(restGifts === 1 ? 'rel.normalGiftOne' : 'rel.normalGiftMany');
+      const weekWord = t(weeks === 1 ? 'rel.weekOne' : 'rel.weekMany');
+      lines.push(escapeHtml(t('rel.bdayPlusGifts', {
+        pts: neededPts,
+        bdayPts: birthdayPts,
+        count: restGifts,
+        giftWord,
+        weeks,
+        weekWord,
+        bookSuffix
+      })));
     }
   } else {
     const totalGifts = Math.ceil(neededPts / ptsPerGift);
     const weeks = Math.ceil(totalGifts / 2);
-    lines.push(`Necesitas ${neededPts} puntos: aprox. ${totalGifts} regalos (${weeks} ${weeks === 1 ? 'semana' : 'semanas'} dando 2 regalos/semana${bookSuffix}).`);
+    const giftWord = t(totalGifts === 1 ? 'rel.giftOne' : 'rel.giftMany');
+    const weekWord = t(weeks === 1 ? 'rel.weekOne' : 'rel.weekMany');
+    lines.push(escapeHtml(t('rel.giftsNeeded', {
+      pts: neededPts,
+      count: totalGifts,
+      giftWord,
+      weeks,
+      weekWord,
+      bookSuffix
+    })));
   }
 
   if (villager && wantedTarget > cap) {
     let hint = '';
     if (villager.canBeRomanced && cap === 8) {
-      hint = ' Para pasar de 8 necesitas darle el ramo (con él llegas a 10) y casarte para llegar a 14.';
+      hint = ` ${t('rel.capHintBouquet')}`;
     } else if (villager.canBeRomanced && cap === 10) {
-      hint = ' Para pasar de 10 necesitas casarte (llegas a 14).';
+      hint = ` ${t('rel.capHintMarriage')}`;
     }
-    lines.push(`Con ${escapeHtml(villager.name)} el máximo ahora es ${cap} corazones.${hint}`);
+    lines.push(escapeHtml(`${t('rel.capCurrentLine', { name: villager.name, cap })}${hint}`));
   }
 
   if (villager) {
@@ -379,17 +436,19 @@ function updateHeartCalculator() {
         // prioriza regalos propios antes que los 5 amores universales
         .sort((a, b) => Number(UNIVERSAL_LOVE_IDS.has(a.itemId)) - Number(UNIVERSAL_LOVE_IDS.has(b.itemId)))
         .slice(0, 5)
-        .map((gift) => `${escapeHtml(gift.name)} (x${qtyByItemId.get(gift.itemId)})`);
+        .map((gift) => `${gift.name} (x${qtyByItemId.get(gift.itemId)})`);
       if (ownedLoves.length > 0) {
-        lines.push(`<span class="heart-chest-note">Tienes en cofres: ${ownedLoves.join(', ')}.</span>`);
+        lines.push(`<span class="heart-chest-note">${escapeHtml(t('rel.inChests', { items: ownedLoves.join(', ') }))}</span>`);
       }
     }
 
     const ideas = villager.loves
       .filter((gift) => !UNIVERSAL_LOVE_IDS.has(gift.itemId))
       .slice(0, 6)
-      .map((gift) => escapeHtml(gift.name));
-    if (ideas.length > 0) lines.push(`Regalos que ama: ${ideas.join(', ')}.`);
+      .map((gift) => gift.name);
+    if (ideas.length > 0) {
+      lines.push(escapeHtml(t('rel.lovedGiftsList', { items: ideas.join(', ') })));
+    }
   }
 
   out.innerHTML = lines.join('<br>');
