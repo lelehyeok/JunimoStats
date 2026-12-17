@@ -3,6 +3,76 @@ let farmSyncTimer = null;
 // contador de sesión para descartar respuestas de fetch que llegan tras resetToFreeMode
 let farmSessionVersion = 0;
 
+let farmStatusState = {
+  key: 'hud.noSaveLoaded',
+  params: null,
+  titleMode: 'none',
+  fileName: '',
+  hasCustomFarmTitle: false,
+  farmTitleName: ''
+};
+
+function refreshFarmHeaderLabels() {
+  const metaName = typeof state.farmMeta?.farmName === 'string' ? state.farmMeta.farmName.trim() : '';
+  const customName = farmStatusState.farmTitleName || metaName;
+  if (farmDisplayName) {
+    if (customName && (state.saveLoaded || farmStatusState.hasCustomFarmTitle)) {
+      farmDisplayName.textContent = t('hud.farmDisplayName', { name: customName });
+      farmDisplayName.title = customName;
+    } else {
+      farmDisplayName.textContent = 'JunimoStats';
+      farmDisplayName.title = '';
+    }
+  }
+
+  if (saveFileName) {
+    let key = farmStatusState.key || 'hud.noSaveLoaded';
+    let params = farmStatusState.params ? { ...farmStatusState.params } : null;
+    let titleMode = farmStatusState.titleMode || 'none';
+
+    if (key === 'hud.noSaveLoaded' && state.saveLoaded && metaName) {
+      key = 'hud.cloudLoaded';
+      params = { name: metaName, year: Math.max(1, Number(state.farmMeta?.year) || 1) };
+      titleMode = 'label';
+    } else if (params && params.useDefaultFarmName) {
+      params = { ...params, name: t('hud.defaultFarmName') };
+    }
+
+    const label = t(key, params || undefined);
+    saveFileName.textContent = label;
+    if (titleMode === 'file') {
+      saveFileName.title = farmStatusState.fileName || label;
+    } else if (titleMode === 'label') {
+      saveFileName.title = label;
+    } else {
+      saveFileName.title = '';
+    }
+  }
+}
+
+function setFarmStatus(key, params = null, { titleMode = 'label', fileName = '' } = {}) {
+  farmStatusState = {
+    ...farmStatusState,
+    key,
+    params,
+    titleMode,
+    fileName
+  };
+  refreshFarmHeaderLabels();
+}
+
+function setImportedFarmHeader(fileName, farmName = '') {
+  farmStatusState = {
+    key: 'hud.fileLabel',
+    params: { name: fileName },
+    titleMode: 'file',
+    fileName,
+    hasCustomFarmTitle: Boolean(farmName),
+    farmTitleName: farmName || ''
+  };
+  refreshFarmHeaderLabels();
+}
+
 function readFarmStorage() {
   const emptyByGameId = Object.create(null);
   try {
@@ -93,7 +163,7 @@ function buildFarmPayload() {
 
   return {
     gameId: state.farmMeta.gameId || null,
-    farmName: state.farmMeta.farmName || 'Mi Granja',
+    farmName: state.farmMeta.farmName || t('hud.defaultFarmName'),
     playerName: state.farmMeta.playerName || '',
     gameVersion: state.farmMeta.gameVersion || null,
     season: state.season,
@@ -163,33 +233,32 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
     if (saved.gameId) storage.byGameId[saved.gameId] = saved.accessToken;
     writeFarmStorage(storage);
 
-    if (saveFileName) {
-      const label = isImport
-        ? `Granja ${saved.farmName} · Guardada en la nube`
-        : `Granja ${saved.farmName} · Cambios guardados`;
-      saveFileName.textContent = label;
-      saveFileName.title = label;
+    const savedName = saved.farmName || payload.farmName;
+    if (farmStatusState.hasCustomFarmTitle && saved.farmName) {
+      farmStatusState.farmTitleName = saved.farmName;
     }
+    setFarmStatus(
+      isImport ? 'hud.cloudSavedImport' : 'hud.cloudSavedUpdate',
+      { name: savedName, useDefaultFarmName: !saved.farmName && !state.farmMeta.farmName }
+    );
   } catch (error) {
     console.error('No se pudo guardar la granja en la nube:', error);
-    if (sessionAtStart === farmSessionVersion && saveFileName) {
-      const label = isImport
-        ? `Granja ${payload.farmName} · Solo local (sin nube)`
-        : `Granja ${payload.farmName} · Error al guardar en la nube`;
-      saveFileName.textContent = label;
-      saveFileName.title = label;
+    if (sessionAtStart === farmSessionVersion) {
+      setFarmStatus(
+        isImport ? 'hud.cloudLocalOnly' : 'hud.cloudSaveError',
+        { name: payload.farmName, useDefaultFarmName: !state.farmMeta.farmName }
+      );
     }
   }
 }
 
 function scheduleFarmSync() {
   if (!state.farmToken) return;
-  if (saveFileName) {
-    const farmLabel = state.farmMeta.farmName || 'Mi Granja';
-    const label = `Granja ${farmLabel} · Guardando...`;
-    saveFileName.textContent = label;
-    saveFileName.title = label;
-  }
+  const rawFarmName = state.farmMeta.farmName;
+  setFarmStatus('hud.cloudSaving', {
+    name: rawFarmName || t('hud.defaultFarmName'),
+    useDefaultFarmName: !rawFarmName
+  });
   clearTimeout(farmSyncTimer);
   farmSyncTimer = setTimeout(() => {
     saveCurrentFarmToApi({ isImport: false });
@@ -202,21 +271,20 @@ function applySavedFarm(farm) {
   state.farmToken = farm.accessToken;
   state.farmMeta = {
     gameId: farm.gameId || null,
-    farmName: farm.farmName || 'Mi Granja',
+    farmName: farm.farmName || '',
     playerName: farm.playerName || '',
     gameVersion: farm.gameVersion || null,
     year: farm.year || 1
   };
 
-  if (farmDisplayName && farm.farmName) {
-    farmDisplayName.textContent = `Granja ${farm.farmName}`;
-    farmDisplayName.title = farm.farmName;
-  }
-  if (saveFileName) {
-    const label = `Granja ${farm.farmName} · Año ${farm.year || 1} (nube)`;
-    saveFileName.textContent = label;
-    saveFileName.title = label;
-  }
+  const resolvedFarmName = farm.farmName || t('hud.defaultFarmName');
+  farmStatusState.hasCustomFarmTitle = Boolean(farm.farmName);
+  farmStatusState.farmTitleName = farm.farmName || '';
+  setFarmStatus('hud.cloudLoaded', {
+    name: resolvedFarmName,
+    year: farm.year || 1,
+    useDefaultFarmName: !farm.farmName
+  });
 
   if (typeof farm.money === 'number') {
     state.budget = farm.money;
@@ -446,15 +514,13 @@ async function resetToFreeMode() {
     row.lockedFromSave = false;
   });
 
-  if (farmDisplayName) {
-    farmDisplayName.textContent = 'JunimoStats';
-    farmDisplayName.title = '';
-  }
-  if (saveFileName) {
-    const label = deletedInCloud ? 'Partida eliminada · Modo libre' : 'Sin partida cargada';
-    saveFileName.textContent = label;
-    saveFileName.title = deletedInCloud ? label : '';
-  }
+  farmStatusState.hasCustomFarmTitle = false;
+  farmStatusState.farmTitleName = '';
+  setFarmStatus(
+    deletedInCloud ? 'hud.cloudDeleted' : 'hud.noSaveLoaded',
+    null,
+    { titleMode: deletedInCloud ? 'label' : 'none' }
+  );
   clearSaveError();
   if (budgetInput) budgetInput.value = state.budget;
   if (dayInput) dayInput.value = state.day;

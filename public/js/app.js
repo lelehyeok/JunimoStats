@@ -1,7 +1,7 @@
 function setHudLocked(locked) {
   const isLocked = Boolean(locked);
   state.saveLoaded = isLocked;
-  const lockHint = isLocked ? 'Bloqueado: los datos provienen de la partida cargada' : '';
+  const lockHint = isLocked ? t('hud.lockedHint') : '';
 
   [budgetInput, dayInput, seasonSelect, weatherSelect].forEach((el) => {
     if (!el) return;
@@ -13,14 +13,14 @@ function setHudLocked(locked) {
   if (calcCurrentHeartsEl) {
     calcCurrentHeartsEl.disabled = isLocked;
     calcCurrentHeartsEl.title = isLocked
-      ? 'Bloqueado: corazones actuales cargados desde tu partida'
+      ? t('rel.lockedHeartsTitle')
       : '';
   }
   const calcFriendshipBookEl = document.getElementById('calc-friendship-book');
   if (calcFriendshipBookEl) {
     calcFriendshipBookEl.disabled = isLocked;
     calcFriendshipBookEl.title = isLocked
-      ? 'Bloqueado: detectado automáticamente desde tu partida'
+      ? t('rel.lockedBookTitle')
       : '';
   }
 
@@ -34,12 +34,47 @@ function setHudLocked(locked) {
   if (isLocked) {
     openSkillKey = null;
   }
-  renderSkillDropdowns();
+  function applyLanguageChange(lang) {
+  const nextLang = setLang(lang);
+  const langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.value = nextLang;
+  }
+
+  applyStaticTranslations();
+  refreshSaveError();
+  refreshLocalizedCatalogViews();
+  populateVillagerSelect();
+  refreshFarmHeaderLabels();
+  setHudLocked(state.saveLoaded);
+  fillHeartsFromSave();
+  syncAllViews();
+  renderDependencyViewer();
+}
+
+const langSelect = document.getElementById('lang-select');
+if (langSelect) {
+  langSelect.value = getLang();
+  langSelect.addEventListener('change', (e) => {
+    applyLanguageChange(e.target.value);
+  });
+}
+
+applyStaticTranslations();
+refreshFarmHeaderLabels();
+const initialSeasonLabel = getSeasonName(state.season);
+const initialSeasonBadge = document.getElementById('season-badge');
+if (initialSeasonBadge) initialSeasonBadge.textContent = initialSeasonLabel;
+document.querySelectorAll('.current-season-label').forEach((el) => {
+  el.textContent = initialSeasonLabel;
+});
+
+renderSkillDropdowns();
 }
 
 if (clearSaveBtn) {
   clearSaveBtn.addEventListener('click', async () => {
-    if (!window.confirm('¿Quitar esta partida guardada y volver al modo libre?')) return;
+    if (!window.confirm(t('hud.confirmReset'))) return;
     await resetToFreeMode();
   });
 }
@@ -92,7 +127,7 @@ document.querySelectorAll('.copy-save-path-btn').forEach((btn) => {
     if (!pathElement) return;
     try {
       await navigator.clipboard.writeText(pathElement.textContent);
-      btn.textContent = '¡Copiada!';
+      btn.textContent = t('saveHelp.copied');
     } catch {
       // fallback si el navegador bloquea clipboard: deja el texto seleccionado
       const range = document.createRange();
@@ -102,10 +137,10 @@ document.querySelectorAll('.copy-save-path-btn').forEach((btn) => {
         selection.removeAllRanges();
         selection.addRange(range);
       }
-      btn.textContent = 'Copia el texto';
+      btn.textContent = t('saveHelp.copyFallback');
     }
     clearTimeout(resetTimer);
-    resetTimer = setTimeout(() => { btn.textContent = 'Copiar ruta'; }, 2000);
+    resetTimer = setTimeout(() => { btn.textContent = t('saveHelp.copyPath'); }, 2000);
   });
 });
 
@@ -124,7 +159,7 @@ saveFileInput.addEventListener('change', (e) => {
 
   const reader = new FileReader();
   reader.onerror = () => {
-    showSaveError('No se pudo leer el archivo seleccionado.');
+    showSaveError(t('xmlErrors.fileReadError'), 'xmlErrors.fileReadError');
     e.target.value = '';
   };
   reader.onload = () => {
@@ -145,13 +180,7 @@ saveFileInput.addEventListener('change', (e) => {
       clearSeasonalFeedback();
       clearDependencyViewer();
       clearSaveError();
-      saveFileName.textContent = `Archivo: ${file.name}`;
-      saveFileName.title = file.name;
-
-      if (farmNode && farmNode.textContent) {
-        farmDisplayName.textContent = `Granja ${farmNode.textContent}`;
-        farmDisplayName.title = farmNode.textContent;
-      }
+      setImportedFarmHeader(file.name, farmNode?.textContent?.trim() || '');
       if (moneyNode && !isNaN(Number(moneyNode.textContent))) {
         state.budget = Number(moneyNode.textContent);
         budgetInput.value = state.budget;
@@ -219,7 +248,7 @@ saveFileInput.addEventListener('change', (e) => {
       // limpia el input para poder volver a elegir el mismo archivo
       e.target.value = '';
     } catch {
-      showSaveError('Ocurrió un error al procesar el archivo. Asegúrate de elegir una partida válida de Stardew Valley.');
+      showSaveError(t('xmlErrors.processError'), 'xmlErrors.processError');
       e.target.value = '';
     }
   };
@@ -228,7 +257,7 @@ saveFileInput.addEventListener('change', (e) => {
 
 function syncAllViews() {
   document.body.setAttribute('data-season', state.season);
-  const label = SEASON_NAMES[state.season];
+  const label = getSeasonName(state.season);
   document.getElementById('season-badge').textContent = label;
   document.querySelectorAll('.current-season-label').forEach((el) => {
     el.textContent = label;
@@ -320,12 +349,12 @@ function getSkillSummaryText(skill) {
   const selected = state.skills[skill.key];
   const names = [];
   skill.branches.forEach((branch) => {
-    if (selected.lv5 === branch.lv5.id) names.push(branch.lv5.name);
+    if (selected.lv5 === branch.lv5.id) names.push(getProfName(branch.lv5));
     branch.lv10.forEach((p10) => {
-      if (selected.lv10 === p10.id) names.push(p10.name);
+      if (selected.lv10 === p10.id) names.push(getProfName(p10));
     });
   });
-  return names.length ? names.join(' + ') : 'Sin profesión';
+  return names.length ? names.join(' + ') : t('skills.noProfession');
 }
 
 function renderSkillDropdowns() {
@@ -338,6 +367,8 @@ function renderSkillDropdowns() {
 
     const branchesHtml = skill.branches.map((branch) => {
       const lv5Checked = selected.lv5 === branch.lv5.id;
+      const lv5Name = getProfName(branch.lv5);
+      const lv5Desc = getProfDesc(branch.lv5);
       const lv10Html = branch.lv10.map((p10) => {
         const lv10Checked = lv5Checked && selected.lv10 === p10.id;
         return `
@@ -351,8 +382,8 @@ function renderSkillDropdowns() {
               ${!lv5Checked ? 'disabled' : ''}
             >
             <span class="prof-text">
-              <strong>${p10.name}</strong>
-              <small>${p10.desc}</small>
+              <strong>${escapeHtml(getProfName(p10))}</strong>
+              <small>${escapeHtml(getProfDesc(p10))}</small>
             </span>
           </label>
         `;
@@ -369,8 +400,8 @@ function renderSkillDropdowns() {
               ${lv5Checked ? 'checked' : ''}
             >
             <span class="prof-text">
-              <strong>${branch.lv5.name}</strong>
-              <small>${branch.lv5.desc}</small>
+              <strong>${escapeHtml(lv5Name)}</strong>
+              <small>${escapeHtml(lv5Desc)}</small>
             </span>
           </label>
           <div class="prof-lv10-group">
@@ -382,8 +413,12 @@ function renderSkillDropdowns() {
 
     
     const rawLevel = state.skillLevels ? Number(state.skillLevels[skill.key]) : NaN;
-    const levelTag = Number.isFinite(rawLevel) ? ` (Nv. ${Math.min(10, Math.max(0, Math.floor(rawLevel)))})` : '';
+    const levelTag = Number.isFinite(rawLevel)
+      ? ` (${t('skills.levelTag', { level: Math.min(10, Math.max(0, Math.floor(rawLevel))) })})`
+      : '';
     const isLocked = state.saveLoaded;
+    const skillLabel = getSkillLabel(skill);
+    const lockedTitle = t('skills.lockedTitle');
     return `
       <div class="skill-dropdown ${!isLocked && isOpen ? 'open' : ''} ${isLocked ? 'is-locked' : ''}" data-dropdown="${skill.key}">
         <button
@@ -391,16 +426,16 @@ function renderSkillDropdowns() {
           class="skill-trigger"
           data-toggle-skill="${skill.key}"
           aria-expanded="${!isLocked && isOpen}"
-          ${isLocked ? 'disabled title="Bloqueado: profesiones cargadas desde tu partida"' : ''}
+          ${isLocked ? `disabled title="${escapeHtml(lockedTitle)}"` : ''}
         >
           <span class="skill-trigger-head">
             <span class="skill-label-wrap">
               <img class="skill-icon" src="${skill.icon}" alt="">
-              <span>${skill.label}${levelTag}</span>
+              <span>${escapeHtml(skillLabel)}${escapeHtml(levelTag)}</span>
             </span>
             ${isLocked ? '' : '<span class="skill-caret" aria-hidden="true">v</span>'}
           </span>
-          <span class="skill-summary">${getSkillSummaryText(skill)}</span>
+          <span class="skill-summary">${escapeHtml(getSkillSummaryText(skill))}</span>
         </button>
         ${isLocked ? '' : `<div class="skill-menu">${branchesHtml}</div>`}
       </div>
@@ -413,7 +448,42 @@ function renderSkillDropdowns() {
       if (state.saveLoaded) return;
       const key = btn.dataset.toggleSkill;
       openSkillKey = openSkillKey === key ? null : key;
-      renderSkillDropdowns();
+      function applyLanguageChange(lang) {
+  const nextLang = setLang(lang);
+  const langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.value = nextLang;
+  }
+
+  applyStaticTranslations();
+  refreshSaveError();
+  refreshLocalizedCatalogViews();
+  populateVillagerSelect();
+  refreshFarmHeaderLabels();
+  setHudLocked(state.saveLoaded);
+  fillHeartsFromSave();
+  syncAllViews();
+  renderDependencyViewer();
+}
+
+const langSelect = document.getElementById('lang-select');
+if (langSelect) {
+  langSelect.value = getLang();
+  langSelect.addEventListener('change', (e) => {
+    applyLanguageChange(e.target.value);
+  });
+}
+
+applyStaticTranslations();
+refreshFarmHeaderLabels();
+const initialSeasonLabel = getSeasonName(state.season);
+const initialSeasonBadge = document.getElementById('season-badge');
+if (initialSeasonBadge) initialSeasonBadge.textContent = initialSeasonLabel;
+document.querySelectorAll('.current-season-label').forEach((el) => {
+  el.textContent = initialSeasonLabel;
+});
+
+renderSkillDropdowns();
       container.querySelector(`[data-toggle-skill="${key}"]`)?.focus?.();
     });
   });
@@ -440,7 +510,42 @@ function renderSkillDropdowns() {
         current.lv10 = cb.checked ? prof : null;
       }
 
-      renderSkillDropdowns();
+      function applyLanguageChange(lang) {
+  const nextLang = setLang(lang);
+  const langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.value = nextLang;
+  }
+
+  applyStaticTranslations();
+  refreshSaveError();
+  refreshLocalizedCatalogViews();
+  populateVillagerSelect();
+  refreshFarmHeaderLabels();
+  setHudLocked(state.saveLoaded);
+  fillHeartsFromSave();
+  syncAllViews();
+  renderDependencyViewer();
+}
+
+const langSelect = document.getElementById('lang-select');
+if (langSelect) {
+  langSelect.value = getLang();
+  langSelect.addEventListener('change', (e) => {
+    applyLanguageChange(e.target.value);
+  });
+}
+
+applyStaticTranslations();
+refreshFarmHeaderLabels();
+const initialSeasonLabel = getSeasonName(state.season);
+const initialSeasonBadge = document.getElementById('season-badge');
+if (initialSeasonBadge) initialSeasonBadge.textContent = initialSeasonLabel;
+document.querySelectorAll('.current-season-label').forEach((el) => {
+  el.textContent = initialSeasonLabel;
+});
+
+renderSkillDropdowns();
       container.querySelector(`input[data-skill="${skill}"][data-prof="${prof}"]`)?.focus?.();
       if (skill === 'farming') {
         renderEconomyTable();
@@ -454,7 +559,42 @@ function renderSkillDropdowns() {
 document.addEventListener('click', () => {
   if (openSkillKey !== null) {
     openSkillKey = null;
-    renderSkillDropdowns();
+    function applyLanguageChange(lang) {
+  const nextLang = setLang(lang);
+  const langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.value = nextLang;
+  }
+
+  applyStaticTranslations();
+  refreshSaveError();
+  refreshLocalizedCatalogViews();
+  populateVillagerSelect();
+  refreshFarmHeaderLabels();
+  setHudLocked(state.saveLoaded);
+  fillHeartsFromSave();
+  syncAllViews();
+  renderDependencyViewer();
+}
+
+const langSelect = document.getElementById('lang-select');
+if (langSelect) {
+  langSelect.value = getLang();
+  langSelect.addEventListener('change', (e) => {
+    applyLanguageChange(e.target.value);
+  });
+}
+
+applyStaticTranslations();
+refreshFarmHeaderLabels();
+const initialSeasonLabel = getSeasonName(state.season);
+const initialSeasonBadge = document.getElementById('season-badge');
+if (initialSeasonBadge) initialSeasonBadge.textContent = initialSeasonLabel;
+document.querySelectorAll('.current-season-label').forEach((el) => {
+  el.textContent = initialSeasonLabel;
+});
+
+renderSkillDropdowns();
   }
 });
 
@@ -464,7 +604,42 @@ document.addEventListener('keydown', (e) => {
     const hadFocusInside = Boolean(skillsGrid?.contains?.(document.activeElement));
     const closedKey = openSkillKey;
     openSkillKey = null;
-    renderSkillDropdowns();
+    function applyLanguageChange(lang) {
+  const nextLang = setLang(lang);
+  const langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.value = nextLang;
+  }
+
+  applyStaticTranslations();
+  refreshSaveError();
+  refreshLocalizedCatalogViews();
+  populateVillagerSelect();
+  refreshFarmHeaderLabels();
+  setHudLocked(state.saveLoaded);
+  fillHeartsFromSave();
+  syncAllViews();
+  renderDependencyViewer();
+}
+
+const langSelect = document.getElementById('lang-select');
+if (langSelect) {
+  langSelect.value = getLang();
+  langSelect.addEventListener('change', (e) => {
+    applyLanguageChange(e.target.value);
+  });
+}
+
+applyStaticTranslations();
+refreshFarmHeaderLabels();
+const initialSeasonLabel = getSeasonName(state.season);
+const initialSeasonBadge = document.getElementById('season-badge');
+if (initialSeasonBadge) initialSeasonBadge.textContent = initialSeasonLabel;
+document.querySelectorAll('.current-season-label').forEach((el) => {
+  el.textContent = initialSeasonLabel;
+});
+
+renderSkillDropdowns();
     if (hadFocusInside) {
       skillsGrid?.querySelector(`[data-toggle-skill="${closedKey}"]`)?.focus?.();
     }
@@ -545,6 +720,41 @@ if (openSaveHelpBtn && closeSaveHelpBtn && saveHelpModal) {
     }
   });
 }
+
+function applyLanguageChange(lang) {
+  const nextLang = setLang(lang);
+  const langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.value = nextLang;
+  }
+
+  applyStaticTranslations();
+  refreshSaveError();
+  refreshLocalizedCatalogViews();
+  populateVillagerSelect();
+  refreshFarmHeaderLabels();
+  setHudLocked(state.saveLoaded);
+  fillHeartsFromSave();
+  syncAllViews();
+  renderDependencyViewer();
+}
+
+const langSelect = document.getElementById('lang-select');
+if (langSelect) {
+  langSelect.value = getLang();
+  langSelect.addEventListener('change', (e) => {
+    applyLanguageChange(e.target.value);
+  });
+}
+
+applyStaticTranslations();
+refreshFarmHeaderLabels();
+const initialSeasonLabel = getSeasonName(state.season);
+const initialSeasonBadge = document.getElementById('season-badge');
+if (initialSeasonBadge) initialSeasonBadge.textContent = initialSeasonLabel;
+document.querySelectorAll('.current-season-label').forEach((el) => {
+  el.textContent = initialSeasonLabel;
+});
 
 renderSkillDropdowns();
 // allSettled en vez de all para que si falla un catálogo sigan cargando los otros dos
