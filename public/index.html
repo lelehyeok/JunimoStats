@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>JunimoStats | Stardew Valley Analytics</title>
+  <title>JunimoStats | Analítica de Stardew Valley</title>
   <link rel="icon" type="image/gif" href="assets/img/Junimo.gif">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,32 +17,46 @@
 
     <!-- PESTAÑAS SUPERIORES -->
     <header class="top-tabs-bar">
-      <div class="tab-nav" role="tablist" aria-label="Navegación principal">
-        <button type="button" class="stardew-tab active" id="tab-resumen" role="tab" aria-selected="true" aria-controls="view-resumen" tabindex="0" data-tab="resumen" title="Resumen">
+      <div class="tab-nav" role="tablist" aria-label="Navegación principal" data-i18n-aria="tabs.navAria">
+        <button type="button" class="stardew-tab active" id="tab-resumen" role="tab" aria-selected="true" aria-controls="view-resumen" tabindex="0" data-tab="resumen" title="Resumen" data-i18n-title="tabs.resumen">
           <img class="pixel-icon" src="assets/img/Backpack.png" alt="">
-          <span class="tab-label">Resumen</span>
+          <span class="tab-label" data-i18n="tabs.resumen">Resumen</span>
         </button>
 
-        <button type="button" class="stardew-tab" id="tab-economia" role="tab" aria-selected="false" aria-controls="view-economia" tabindex="-1" data-tab="economia" title="Economía">
+        <button type="button" class="stardew-tab" id="tab-economia" role="tab" aria-selected="false" aria-controls="view-economia" tabindex="-1" data-tab="economia" title="Economía" data-i18n-title="tabs.economia">
           <img class="pixel-icon" src="assets/img/Gold.png" alt="">
-          <span class="tab-label">Economía</span>
+          <span class="tab-label" data-i18n="tabs.economia">Economía</span>
         </button>
 
-        <button type="button" class="stardew-tab" id="tab-relaciones" role="tab" aria-selected="false" aria-controls="view-relaciones" tabindex="-1" data-tab="relaciones" title="Relaciones">
+        <button type="button" class="stardew-tab" id="tab-relaciones" role="tab" aria-selected="false" aria-controls="view-relaciones" tabindex="-1" data-tab="relaciones" title="Relaciones" data-i18n-title="tabs.relaciones">
           <img class="pixel-icon" src="assets/img/HeartIconLarge.png" alt="">
-          <span class="tab-label">Relaciones</span>
+          <span class="tab-label" data-i18n="tabs.relaciones">Relaciones</span>
         </button>
 
-        <button type="button" class="stardew-tab" id="tab-centro-civico" role="tab" aria-selected="false" aria-controls="view-centro-civico" tabindex="-1" data-tab="centro-civico" title="Centro Cívico">
+        <button type="button" class="stardew-tab" id="tab-centro-civico" role="tab" aria-selected="false" aria-controls="view-centro-civico" tabindex="-1" data-tab="centro-civico" title="Centro Cívico" data-i18n-title="tabs.centroCivico">
           <img class="pixel-icon" src="assets/img/Golden_Scroll.png" alt="">
-          <span class="tab-label">Centro Cívico</span>
+          <span class="tab-label" data-i18n="tabs.centroCivico">Centro Cívico</span>
         </button>
 
-        <button type="button" class="stardew-tab" id="tab-acerca-de" role="tab" aria-selected="false" aria-controls="view-acerca-de" tabindex="-1" data-tab="acerca-de" title="Acerca de">
+        <button type="button" class="stardew-tab" id="tab-acerca-de" role="tab" aria-selected="false" aria-controls="view-acerca-de" tabindex="-1" data-tab="acerca-de" title="Acerca de" data-i18n-title="tabs.acercaDe">
           <img class="pixel-icon" src="assets/img/Blue_Chicken.png" alt="">
-          <span class="tab-label">Acerca de</span>
+          <span class="tab-label" data-i18n="tabs.acercaDe">Acerca de</span>
         </button>
       </div>
+
+      <label class="lang-switcher" for="lang-select">
+        <svg class="lang-switcher-icon" viewBox="0 0 16 16" fill="none" stroke="#5b2b10" stroke-width="1.35" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.25"/>
+          <ellipse cx="8" cy="8" rx="3" ry="6.25"/>
+          <line x1="1.75" y1="8" x2="14.25" y2="8"/>
+          <line x1="2.7" y1="4.75" x2="13.3" y2="4.75"/>
+          <line x1="2.7" y1="11.25" x2="13.3" y2="11.25"/>
+        </svg>
+        <select id="lang-select" aria-label="Idioma" data-i18n-aria="lang.ariaLabel">
+          <option value="es">Español</option>
+          <option value="en">English</option>
+        </select>
+      </label>
     </header>
 
     <!-- TABLERO PRINCIPAL DE MADERA -->
@@ -51,100 +65,100 @@
       <!-- ====================================================
            PANEL SUPERIOR: ESTADO DE LA GRANJA (FIJO EN TODAS LAS PESTAÑAS)
            ==================================================== -->
-      <section class="panel-hud" aria-label="Estado de la granja">
+      <section class="panel-hud" aria-label="Estado de la granja" data-i18n-aria="hud.panelAria">
         <div class="hud-top-row">
           <div class="farm-header">
-            <div class="avatar-frame" aria-label="Mascota Junimo">
-              <img class="junimo-sprite" src="assets/img/Junimo.gif" alt="Junimo">
+            <div class="avatar-frame" aria-label="Mascota Junimo" data-i18n-aria="hud.avatarAria">
+              <img class="junimo-sprite" src="assets/img/Junimo.gif" alt="Junimo" data-i18n-alt="hud.junimoAlt">
             </div>
             <div class="farm-title-block">
               <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
-              <span class="save-status" id="save-file-name">Sin partida cargada</span>
+              <span class="save-status" id="save-file-name" data-i18n="hud.noSaveLoaded">Sin partida cargada</span>
               <span class="save-error" id="save-file-error" role="alert" hidden></span>
               <div class="save-actions">
-                <button type="button" class="save-help-trigger" id="open-save-help-btn">
+                <button type="button" class="save-help-trigger" id="open-save-help-btn" data-i18n="hud.saveHelpBtn">
                   ¿Dónde está mi partida?
                 </button>
-                <button type="button" class="save-help-trigger save-clear-trigger" id="clear-save-btn" hidden>
+                <button type="button" class="save-help-trigger save-clear-trigger" id="clear-save-btn" hidden data-i18n="hud.clearSaveBtn">
                   Quitar partida
                 </button>
               </div>
 
               <dialog class="save-help-modal" id="save-help-modal" aria-labelledby="save-help-title">
                 <div class="save-help-header">
-                  <h3 id="save-help-title">¿Dónde está mi partida?</h3>
-                  <button type="button" class="close-btn" id="close-save-help-btn" aria-label="Cerrar">X</button>
+                  <h3 id="save-help-title" data-i18n="saveHelp.title">¿Dónde está mi partida?</h3>
+                  <button type="button" class="close-btn" id="close-save-help-btn" aria-label="Cerrar" data-i18n-aria="saveHelp.closeAria">X</button>
                 </div>
 
                 <div class="save-help-body">
-                  <div class="save-help-tabs" role="tablist" aria-label="Sistema operativo">
-                    <button type="button" class="save-help-tab active" id="save-help-tab-windows" role="tab" aria-selected="true" aria-controls="save-help-panel-windows" tabindex="0" data-os="windows">Windows</button>
-                    <button type="button" class="save-help-tab" id="save-help-tab-mac" role="tab" aria-selected="false" aria-controls="save-help-panel-mac" tabindex="-1" data-os="mac">Mac / Linux</button>
-                    <button type="button" class="save-help-tab" id="save-help-tab-android" role="tab" aria-selected="false" aria-controls="save-help-panel-android" tabindex="-1" data-os="android">Android</button>
-                    <button type="button" class="save-help-tab" id="save-help-tab-ios" role="tab" aria-selected="false" aria-controls="save-help-panel-ios" tabindex="-1" data-os="ios">iOS</button>
+                  <div class="save-help-tabs" role="tablist" aria-label="Sistema operativo" data-i18n-aria="saveHelp.tabsAria">
+                    <button type="button" class="save-help-tab active" id="save-help-tab-windows" role="tab" aria-selected="true" aria-controls="save-help-panel-windows" tabindex="0" data-os="windows" data-i18n="saveHelp.osWindows">Windows</button>
+                    <button type="button" class="save-help-tab" id="save-help-tab-mac" role="tab" aria-selected="false" aria-controls="save-help-panel-mac" tabindex="-1" data-os="mac" data-i18n="saveHelp.osMac">Mac / Linux</button>
+                    <button type="button" class="save-help-tab" id="save-help-tab-android" role="tab" aria-selected="false" aria-controls="save-help-panel-android" tabindex="-1" data-os="android" data-i18n="saveHelp.osAndroid">Android</button>
+                    <button type="button" class="save-help-tab" id="save-help-tab-ios" role="tab" aria-selected="false" aria-controls="save-help-panel-ios" tabindex="-1" data-os="ios" data-i18n="saveHelp.osIos">iOS</button>
                   </div>
 
                   <ol class="save-help-steps" id="save-help-panel-windows" role="tabpanel" aria-labelledby="save-help-tab-windows" data-os-panel="windows">
                     <li>
-                      Copia esta ruta de Windows:
+                      <span data-i18n="saveHelp.winStep1">Copia esta ruta de Windows:</span>
                       <div class="save-path-box">
                         <code id="save-path-text">%appdata%\StardewValley\Saves</code>
-                        <button type="button" class="wood-btn-inline copy-save-path-btn" id="copy-save-path-btn">Copiar ruta</button>
+                        <button type="button" class="wood-btn-inline copy-save-path-btn" id="copy-save-path-btn" data-i18n="saveHelp.copyPath">Copiar ruta</button>
                       </div>
                     </li>
-                    <li>
+                    <li data-i18n-html="saveHelp.winStep2Html">
                       Pégala en la barra de direcciones del selector de archivos y presiona <strong>Enter</strong> (abrirá <code>AppData\Roaming\StardewValley\Saves</code>).
                     </li>
-                    <li>
+                    <li data-i18n-html="saveHelp.winStep3Html">
                       Entra a la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y elige el archivo que se llama igual que la carpeta, sin extensión.
                     </li>
                   </ol>
 
                   <ol class="save-help-steps" id="save-help-panel-mac" role="tabpanel" aria-labelledby="save-help-tab-mac" data-os-panel="mac" hidden>
                     <li>
-                      Copia esta ruta:
+                      <span data-i18n="saveHelp.macStep1">Copia esta ruta:</span>
                       <div class="save-path-box">
                         <code>~/.config/StardewValley/Saves</code>
-                        <button type="button" class="wood-btn-inline copy-save-path-btn">Copiar ruta</button>
+                        <button type="button" class="wood-btn-inline copy-save-path-btn" data-i18n="saveHelp.copyPath">Copiar ruta</button>
                       </div>
                     </li>
-                    <li>
+                    <li data-i18n-html="saveHelp.macStep2Html">
                       Al abrir el selector de archivos, presiona <strong>Cmd + Shift + G</strong> en Mac (o <strong>Ctrl + L</strong> en Linux), pega la ruta y presiona <strong>Enter</strong>.
                     </li>
-                    <li>
+                    <li data-i18n-html="saveHelp.macStep3Html">
                       Entra a la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y elige el archivo que se llama igual que la carpeta, sin extensión.
                     </li>
                   </ol>
 
                   <ol class="save-help-steps" id="save-help-panel-android" role="tabpanel" aria-labelledby="save-help-tab-android" data-os-panel="android" hidden>
                     <li>
-                      Abre un gestor de archivos (como <strong>ZArchiver</strong>) y ve a esta carpeta:
+                      <span data-i18n-html="saveHelp.androidStep1Html">Abre un gestor de archivos (como <strong>ZArchiver</strong>) y ve a esta carpeta:</span>
                       <div class="save-path-box">
                         <code>Android/data/com.chucklefish.stardewvalley/files/Saves</code>
-                        <button type="button" class="wood-btn-inline copy-save-path-btn">Copiar ruta</button>
+                        <button type="button" class="wood-btn-inline copy-save-path-btn" data-i18n="saveHelp.copyPath">Copiar ruta</button>
                       </div>
                     </li>
-                    <li>
+                    <li data-i18n-html="saveHelp.androidStep2Html">
                       Entra a la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y copia el archivo principal (sin extensión) a tu carpeta <strong>Descargas</strong> (Android 11+ bloquea abrir <code>Android/data</code> directo desde el navegador).
                     </li>
-                    <li>
+                    <li data-i18n-html="saveHelp.androidStep3Html">
                       Toca <strong>Cargar Partida</strong> aquí y selecciona ese archivo desde <strong>Descargas</strong>.
                     </li>
                   </ol>
 
                   <ol class="save-help-steps" id="save-help-panel-ios" role="tabpanel" aria-labelledby="save-help-tab-ios" data-os-panel="ios" hidden>
-                    <li>
+                    <li data-i18n-html="saveHelp.iosStep1Html">
                       Toca <strong>Cargar Partida</strong> aquí y elige <strong>Seleccionar archivo</strong> para abrir la app <strong>Archivos</strong>.
                     </li>
-                    <li>
+                    <li data-i18n-html="saveHelp.iosStep2Html">
                       Entra a <strong>En mi iPhone</strong> (o <strong>En mi iPad</strong>) y abre la carpeta <strong>Stardew Valley</strong>.
                     </li>
-                    <li>
+                    <li data-i18n-html="saveHelp.iosStep3Html">
                       Abre la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y selecciona el archivo que se llama igual que la carpeta, sin extensión.
                     </li>
                   </ol>
 
-                  <p class="save-help-warning">
+                  <p class="save-help-warning" data-i18n-html="saveHelp.warningHtml">
                     <strong>Importante:</strong> No elijas el archivo <code>SaveGameInfo</code>.
                   </p>
                 </div>
@@ -154,7 +168,7 @@
 
           <div class="farm-stats-bar">
             <div class="stat-line">
-              <label for="gold-budget">Fondos:</label>
+              <label for="gold-budget" data-i18n="hud.fundsLabel">Fondos:</label>
               <div class="stat-input-wrap">
                 <input type="number" id="gold-budget" value="15000" step="500" min="0" inputmode="numeric">
                 <span>g</span>
@@ -162,45 +176,45 @@
             </div>
 
             <div class="stat-line">
-              <label for="season-select">Fecha:</label>
+              <label for="season-select" data-i18n="hud.dateLabel">Fecha:</label>
               <div class="date-controls">
-                <span>Día</span>
-                <input type="number" id="day-input" aria-label="Día" min="1" max="28" step="1" inputmode="numeric" value="1">
-                <span>de</span>
+                <span data-i18n="hud.dayPrefix">Día</span>
+                <input type="number" id="day-input" aria-label="Día" data-i18n-aria="hud.dayAria" min="1" max="28" step="1" inputmode="numeric" value="1">
+                <span data-i18n="hud.dateOf">de</span>
                 <select id="season-select">
-                  <option value="spring" selected>Primavera</option>
-                  <option value="summer">Verano</option>
-                  <option value="fall">Otoño</option>
-                  <option value="winter">Invierno</option>
+                  <option value="spring" selected data-i18n="hud.seasonSpring">Primavera</option>
+                  <option value="summer" data-i18n="hud.seasonSummer">Verano</option>
+                  <option value="fall" data-i18n="hud.seasonFall">Otoño</option>
+                  <option value="winter" data-i18n="hud.seasonWinter">Invierno</option>
                 </select>
               </div>
             </div>
 
             <div class="stat-line">
-              <label for="weather-select">Clima:</label>
+              <label for="weather-select" data-i18n="hud.weatherLabel">Clima:</label>
               <select id="weather-select">
-                <option value="sunny" selected>Soleado</option>
-                <option value="rainy">Lluvia</option>
+                <option value="sunny" selected data-i18n="hud.weatherSunny">Soleado</option>
+                <option value="rainy" data-i18n="hud.weatherRainy">Lluvia</option>
               </select>
             </div>
 
             <!-- Subir archivo de partida de Stardew Valley -->
             <div class="stat-line upload-slot">
-              <input type="file" id="save-file-input" class="sr-only" aria-label="Subir archivo de partida de Stardew Valley">
+              <input type="file" id="save-file-input" class="sr-only" aria-label="Subir archivo de partida de Stardew Valley" data-i18n-aria="hud.uploadAria">
               <label for="save-file-input" class="upload-trigger">
                 <svg class="pixel-icon-sm" viewBox="0 0 16 16" aria-hidden="true">
                   <rect x="7" y="2" width="2" height="8" fill="#fff9ea"/>
                   <rect x="5" y="4" width="6" height="2" fill="#fff9ea"/>
                   <rect x="3" y="11" width="10" height="3" fill="#fff9ea"/>
                 </svg>
-                <span>Cargar Partida</span>
+                <span data-i18n="hud.loadSaveBtn">Cargar Partida</span>
               </label>
             </div>
           </div>
         </div>
 
         <!-- Fila de selectores por cada una de las 5 habilidades -->
-        <div class="skills-grid" id="skills-grid" aria-label="Profesiones por habilidad"></div>
+        <div class="skills-grid" id="skills-grid" aria-label="Profesiones por habilidad" data-i18n-aria="hud.skillsAria"></div>
 
         <!-- Aviso discreto cuando la fecha actual coincide con el cumpleaños de un aldeano -->
         <div class="birthday-banner" id="birthday-banner" role="status" aria-live="polite" hidden></div>
@@ -221,65 +235,65 @@
           <div class="kpi-slots-grid">
             <article class="inv-slot kpi-slot">
               <span class="slot-index">1</span>
-              <span class="kpi-label">Mejor Cultivo Hoy</span>
+              <span class="kpi-label" data-i18n="kpi.bestCropLabel">Mejor Cultivo Hoy</span>
               <strong class="kpi-value" id="kpi-best-crop">—</strong>
-              <small class="kpi-sub" id="kpi-best-crop-sub">Cargando cultivos...</small>
+              <small class="kpi-sub" id="kpi-best-crop-sub" data-i18n="kpi.loadingCrops">Cargando cultivos...</small>
             </article>
 
             <article class="inv-slot kpi-slot">
               <span class="slot-index">2</span>
-              <span class="kpi-label">Próx. Cumpleaños</span>
+              <span class="kpi-label" data-i18n="kpi.nextBdayLabel">Próx. Cumpleaños</span>
               <strong class="kpi-value" id="kpi-next-bday">—</strong>
-              <small class="kpi-sub" id="kpi-next-bday-sub">Cargando aldeanos...</small>
+              <small class="kpi-sub" id="kpi-next-bday-sub" data-i18n="kpi.loadingVillagers">Cargando aldeanos...</small>
             </article>
 
             <article class="inv-slot kpi-slot">
               <span class="slot-index">3</span>
-              <span class="kpi-label">Centro Cívico</span>
+              <span class="kpi-label" data-i18n="kpi.ccLabel">Centro Cívico</span>
               <strong class="kpi-value" id="kpi-cc-progress">—</strong>
-              <small class="kpi-sub" id="kpi-cc-sub">Cargando lotes...</small>
+              <small class="kpi-sub" id="kpi-cc-sub" data-i18n="kpi.loadingBundles">Cargando lotes...</small>
             </article>
           </div>
 
           <div class="analytics-grid">
             <article class="inv-panel chart-card">
               <header class="panel-header">
-                <h2>Rentabilidad de Cultivos (<span class="current-season-label">Primavera</span>)</h2>
-                <select id="process-type" aria-label="Tipo de procesamiento">
-                  <option value="raw">Venta Cruda</option>
-                  <option value="keg">Barril (Vino/Jugo)</option>
-                  <option value="jar">Tarro de Conservas</option>
+                <h2><span data-i18n="econ.chartTitle">Rentabilidad de Cultivos</span> (<span class="current-season-label">Primavera</span>)</h2>
+                <select id="process-type" aria-label="Tipo de procesamiento" data-i18n-aria="econ.processAria">
+                  <option value="raw" data-i18n="econ.processRaw">Venta Cruda</option>
+                  <option value="keg" data-i18n="econ.processKeg">Barril (Vino/Jugo)</option>
+                  <option value="jar" data-i18n="econ.processJar">Tarro de Conservas</option>
                 </select>
               </header>
               <div class="chart-container">
-                <canvas id="crops-scatter-chart" role="img" aria-label="Gráfica de dispersión de rentabilidad de cultivos" width="640" height="260"></canvas>
+                <canvas id="crops-scatter-chart" role="img" aria-label="Gráfica de dispersión de rentabilidad de cultivos" data-i18n-aria="econ.chartAria" width="640" height="260"></canvas>
                 <div class="chart-tooltip" id="chart-tooltip" hidden></div>
               </div>
-              <div class="chart-legend" aria-label="Leyenda de la gráfica">
-                <span class="legend-item"><span class="legend-swatch is-best"></span>Mejor cultivo hoy</span>
-                <span class="legend-item"><span class="legend-swatch is-ok"></span>A tiempo y rentable</span>
-                <span class="legend-item"><span class="legend-swatch is-bad"></span>Pérdida o fuera de plazo</span>
-                <span class="legend-tip">Pasa el cursor por un punto para ver el detalle</span>
+              <div class="chart-legend" aria-label="Leyenda de la gráfica" data-i18n-aria="econ.legendAria">
+                <span class="legend-item"><span class="legend-swatch is-best"></span><span data-i18n="econ.legendBest">Mejor cultivo hoy</span></span>
+                <span class="legend-item"><span class="legend-swatch is-ok"></span><span data-i18n="econ.legendOk">A tiempo y rentable</span></span>
+                <span class="legend-item"><span class="legend-swatch is-bad"></span><span data-i18n="econ.legendBad">Pérdida o fuera de plazo</span></span>
+                <span class="legend-tip" data-i18n="econ.legendTip">Pasa el cursor por un punto para ver el detalle</span>
               </div>
             </article>
 
             <article class="inv-panel alert-card">
               <header class="panel-header">
-                <h2>Peligro Estacional</h2>
+                <h2 data-i18n="overview.seasonalDangerTitle">Peligro Estacional</h2>
                 <span class="season-pill" id="season-badge">Primavera</span>
               </header>
               <ul class="checklist" id="seasonal-cc-list">
                 <!-- Generado dinámicamente por estación -->
               </ul>
               <div class="seasonal-feedback" id="seasonal-cc-feedback" role="status" aria-live="polite" hidden></div>
-              <button type="button" class="wood-btn" id="goto-cc-btn">Ir al Centro Cívico</button>
+              <button type="button" class="wood-btn" id="goto-cc-btn" data-i18n="overview.gotoCcBtn">Ir al Centro Cívico</button>
             </article>
           </div>
 
           <section class="inv-panel chest-relations-box">
             <header class="panel-header">
-              <h2>Cofre de Regalos (Vista Rápida)</h2>
-              <button type="button" class="wood-btn-inline" id="goto-rel-btn">Abrir módulo completo</button>
+              <h2 data-i18n="overview.chestQuickTitle">Cofre de Regalos (Vista Rápida)</h2>
+              <button type="button" class="wood-btn-inline" id="goto-rel-btn" data-i18n="overview.openFullModule">Abrir módulo completo</button>
             </header>
             <div class="villager-matches" id="summary-villager-results">
               <!-- Sincronizado con el cofre -->
@@ -293,54 +307,54 @@
         <section id="view-economia" class="tab-view" role="tabpanel" aria-labelledby="tab-economia">
           <div class="inv-panel">
             <header class="panel-header">
-              <h2>Agregar Cultivo a la Simulación (<span class="current-season-label">Primavera</span>)</h2>
+              <h2><span data-i18n="econ.addCropTitle">Agregar Cultivo a la Simulación</span> (<span class="current-season-label">Primavera</span>)</h2>
               <span class="season-pill" id="econ-season-pill">Solo cultivos de Primavera</span>
             </header>
 
             <form id="add-crop-form" class="crop-adder-form">
               <div class="form-field">
-                <label for="crop-select">Cultivo permitido en estación</label>
+                <label for="crop-select" data-i18n="econ.cropLabel">Cultivo permitido en estación</label>
                 <select id="crop-select" required></select>
               </div>
 
               <div class="form-field small-field">
-                <label for="crop-qty">Semillas</label>
+                <label for="crop-qty" data-i18n="econ.seedsLabel">Semillas</label>
                 <input type="number" id="crop-qty" value="20" min="1" max="999" step="1" inputmode="numeric" required>
               </div>
 
               <div class="form-field">
-                <label for="econ-process-type">Procesamiento</label>
+                <label for="econ-process-type" data-i18n="econ.processLabel">Procesamiento</label>
                 <select id="econ-process-type">
-                  <option value="raw">Venta Cruda</option>
-                  <option value="keg">Barril (Vino/Jugo)</option>
-                  <option value="jar">Tarro de Conservas</option>
+                  <option value="raw" data-i18n="econ.processRaw">Venta Cruda</option>
+                  <option value="keg" data-i18n="econ.processKeg">Barril (Vino/Jugo)</option>
+                  <option value="jar" data-i18n="econ.processJar">Tarro de Conservas</option>
                 </select>
               </div>
 
               <div class="form-field">
-                <label for="econ-fertilizer">Fertilizante</label>
+                <label for="econ-fertilizer" data-i18n="econ.fertilizerLabel">Fertilizante</label>
                 <select id="econ-fertilizer">
-                  <option value="none">Sin fertilizante</option>
-                  <optgroup label="Aceleradores (velocidad)">
-                    <option value="speed_gro">Acelerador básico (+10% vel.)</option>
-                    <option value="deluxe_speed_gro">Acelerador deluxe (+25% vel.)</option>
-                    <option value="hyper_speed_gro">Hiperacelerador (+33% vel.)</option>
+                  <option value="none" data-i18n="econ.fertNone">Sin fertilizante</option>
+                  <optgroup label="Aceleradores (velocidad)" data-i18n-label="econ.fertGroupSpeed">
+                    <option value="speed_gro" data-i18n="econ.fertSpeedGro">Acelerador básico (+10% vel.)</option>
+                    <option value="deluxe_speed_gro" data-i18n="econ.fertDeluxeSpeedGro">Acelerador deluxe (+25% vel.)</option>
+                    <option value="hyper_speed_gro" data-i18n="econ.fertHyperSpeedGro">Hiperacelerador (+33% vel.)</option>
                   </optgroup>
-                  <optgroup label="Fertilizantes (calidad en crudo)">
-                    <option value="basic_fertilizer">Fertilizante básico (calidad Nv. 1)</option>
-                    <option value="quality_fertilizer">Fertilizante de calidad (calidad Nv. 2)</option>
-                    <option value="deluxe_fertilizer">Fertilizante deluxe (hasta Iridio)</option>
+                  <optgroup label="Fertilizantes (calidad en crudo)" data-i18n-label="econ.fertGroupQuality">
+                    <option value="basic_fertilizer" data-i18n="econ.fertBasic">Fertilizante básico (calidad Nv. 1)</option>
+                    <option value="quality_fertilizer" data-i18n="econ.fertQuality">Fertilizante de calidad (calidad Nv. 2)</option>
+                    <option value="deluxe_fertilizer" data-i18n="econ.fertDeluxe">Fertilizante deluxe (hasta Iridio)</option>
                   </optgroup>
                 </select>
               </div>
 
-              <button type="submit" class="wood-btn-inline">Agregar Cultivo</button>
+              <button type="submit" class="wood-btn-inline" data-i18n="econ.addCropBtn">Agregar Cultivo</button>
             </form>
           </div>
 
           <div class="inv-panel">
             <header class="panel-header">
-              <h2>Comparativa de Rentabilidad y Punto de No Retorno</h2>
+              <h2 data-i18n="econ.tableTitle">Comparativa de Rentabilidad y Punto de No Retorno</h2>
               <span class="sub-note" id="days-left-badge">Quedan 27 días en la estación</span>
             </header>
 
@@ -350,14 +364,14 @@
               <table class="stardew-table">
                 <thead>
                   <tr>
-                    <th>Cultivo</th>
-                    <th>Semillas</th>
-                    <th>Inversión</th>
-                    <th>Crecimiento</th>
-                    <th>Último Día</th>
-                    <th>Ganancia/Día</th>
-                    <th>Ganancia Total</th>
-                    <th>Estado</th>
+                    <th data-i18n="econ.thCrop">Cultivo</th>
+                    <th data-i18n="econ.thSeeds">Semillas</th>
+                    <th data-i18n="econ.thInvestment">Inversión</th>
+                    <th data-i18n="econ.thGrowth">Crecimiento</th>
+                    <th data-i18n="econ.thLastDay">Último Día</th>
+                    <th data-i18n="econ.thProfitDay">Ganancia/Día</th>
+                    <th data-i18n="econ.thTotalProfit">Ganancia Total</th>
+                    <th data-i18n="econ.thStatus">Estado</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -377,13 +391,13 @@
             <!-- Buscador inverso completo -->
             <article class="inv-panel">
               <header class="panel-header">
-                <h2>Buscador Inverso de Regalos</h2>
+                <h2 data-i18n="rel.reverseSearchTitle">Buscador Inverso de Regalos</h2>
               </header>
 
               <div class="inventory-selector">
-                <input type="text" id="item-tag-input" aria-label="Buscar regalo del cofre" list="gift-options" maxlength="50" placeholder="Escribe un ítem y presiona Enter (ej. Café, Amatista)...">
+                <input type="text" id="item-tag-input" aria-label="Buscar regalo del cofre" data-i18n-aria="rel.searchAria" list="gift-options" maxlength="50" placeholder="Escribe un ítem y presiona Enter (ej. Café, Amatista)..." data-i18n-placeholder="rel.searchPlaceholder">
                 <datalist id="gift-options"></datalist>
-                <button type="button" class="wood-btn-inline" id="add-tag-btn">Añadir</button>
+                <button type="button" class="wood-btn-inline" id="add-tag-btn" data-i18n="rel.addBtn">Añadir</button>
               </div>
               <p class="gift-input-error" id="gift-input-error" role="alert" hidden></p>
 
@@ -395,56 +409,56 @@
             <!-- Calculadora de corazones -->
             <article class="inv-panel">
               <header class="panel-header">
-                <h2>Calculadora de Corazones</h2>
+                <h2 data-i18n="rel.calcTitle">Calculadora de Corazones</h2>
               </header>
 
               <div class="heart-calc-form">
                 <div class="form-field">
-                  <label for="calc-villager">Aldeano</label>
+                  <label for="calc-villager" data-i18n="rel.villagerLabel">Aldeano</label>
                   <select id="calc-villager">
-                    <option value="">Cargando aldeanos...</option>
+                    <option value="" data-i18n="rel.loadingVillagersOption">Cargando aldeanos...</option>
                   </select>
                 </div>
 
                 <div class="calc-inline-row">
                   <div class="form-field">
-                    <label for="calc-current-hearts">Corazones actuales</label>
+                    <label for="calc-current-hearts" data-i18n="rel.currentHeartsLabel">Corazones actuales</label>
                     <input type="number" id="calc-current-hearts" min="0" max="14" step="1" inputmode="numeric" value="3">
                   </div>
 
                   <div class="form-field">
-                    <label for="calc-target-hearts">Meta de corazones</label>
+                    <label for="calc-target-hearts" data-i18n="rel.targetHeartsLabel">Meta de corazones</label>
                     <input type="number" id="calc-target-hearts" min="1" max="14" step="1" inputmode="numeric" value="8">
                   </div>
                 </div>
 
                 <div class="form-field">
-                  <label for="calc-gift-tier">Tipo de regalo (2 veces por semana)</label>
+                  <label for="calc-gift-tier" data-i18n="rel.giftTierLabel">Tipo de regalo (2 veces por semana)</label>
                   <select id="calc-gift-tier">
-                    <option value="80">Regalo Amado normal (+80 pts)</option>
-                    <option value="88">Regalo Amado calidad Plata (+88 pts)</option>
-                    <option value="100">Regalo Amado calidad Oro (+100 pts)</option>
-                    <option value="120">Regalo Amado calidad Iridio (+120 pts)</option>
-                    <option value="45">Regalo Gustado normal (+45 pts)</option>
-                    <option value="49">Regalo Gustado calidad Plata (+49 pts)</option>
-                    <option value="56">Regalo Gustado calidad Oro (+56 pts)</option>
-                    <option value="67">Regalo Gustado calidad Iridio (+67 pts)</option>
+                    <option value="80" data-i18n="rel.giftLovedNormal">Regalo Amado normal (+80 pts)</option>
+                    <option value="88" data-i18n="rel.giftLovedSilver">Regalo Amado calidad Plata (+88 pts)</option>
+                    <option value="100" data-i18n="rel.giftLovedGold">Regalo Amado calidad Oro (+100 pts)</option>
+                    <option value="120" data-i18n="rel.giftLovedIridium">Regalo Amado calidad Iridio (+120 pts)</option>
+                    <option value="45" data-i18n="rel.giftLikedNormal">Regalo Gustado normal (+45 pts)</option>
+                    <option value="49" data-i18n="rel.giftLikedSilver">Regalo Gustado calidad Plata (+49 pts)</option>
+                    <option value="56" data-i18n="rel.giftLikedGold">Regalo Gustado calidad Oro (+56 pts)</option>
+                    <option value="67" data-i18n="rel.giftLikedIridium">Regalo Gustado calidad Iridio (+67 pts)</option>
                   </select>
                 </div>
 
                 <label class="calc-check-row">
                   <input type="checkbox" id="calc-include-birthday">
-                  <span>Incluir regalo de cumpleaños (×8 pts)</span>
+                  <span data-i18n="rel.includeBirthdayLabel">Incluir regalo de cumpleaños (×8 pts)</span>
                 </label>
 
                 <label class="calc-check-row">
                   <input type="checkbox" id="calc-friendship-book">
-                  <span>Libro "Amistad 101" leído (+10% amistad)</span>
+                  <span data-i18n="rel.friendshipBookLabel">Libro "Amistad 101" leído (+10% amistad)</span>
                 </label>
 
                 <div class="inv-slot calc-output" id="heart-calc-result">
-                  <strong>Estimación:</strong>
-                  <span id="heart-calc-text">Calculando...</span>
+                  <strong data-i18n="rel.estimateLabel">Estimación:</strong>
+                  <span id="heart-calc-text" data-i18n="rel.calculating">Calculando...</span>
                 </div>
               </div>
             </article>
@@ -453,10 +467,10 @@
           <!-- Grafo / Clúster de gustos en común -->
           <section class="inv-panel">
             <header class="panel-header">
-              <h2>Red de Gustos en Común (Nodos Compartidos)</h2>
+              <h2 data-i18n="rel.sharedTitle">Red de Gustos en Común (Nodos Compartidos)</h2>
             </header>
             <div class="form-field shared-villager-field">
-              <label for="shared-villager-select">Aldeano</label>
+              <label for="shared-villager-select" data-i18n="rel.villagerLabel">Aldeano</label>
               <select id="shared-villager-select"></select>
             </div>
             <div class="shared-graph-grid" id="shared-tastes-grid">
@@ -472,7 +486,7 @@
           <!-- Progreso por recompensa -->
           <div class="inv-panel">
             <header class="panel-header">
-              <h2>Progreso por Recompensa Desbloqueable</h2>
+              <h2 data-i18n="cc.rewardsTitle">Progreso por Recompensa Desbloqueable</h2>
               <span class="season-pill" id="cc-global-badge">—</span>
             </header>
 
@@ -485,15 +499,15 @@
           <div class="analytics-grid">
             <article class="inv-panel">
               <header class="panel-header">
-                <h2>Checklist de Ruta Crítica</h2>
+                <h2 data-i18n="cc.checklistTitle">Checklist de Ruta Crítica</h2>
                 <div class="cc-filters">
-                  <select id="cc-bundle-select" aria-label="Filtrar por lote">
-                    <option value="all">Todos los lotes</option>
+                  <select id="cc-bundle-select" aria-label="Filtrar por lote" data-i18n-aria="cc.filterBundleAria">
+                    <option value="all" data-i18n="cc.filterAllBundles">Todos los lotes</option>
                   </select>
-                  <select id="cc-filter-select" aria-label="Filtrar por estación o estado">
-                    <option value="all">Todas las estaciones</option>
-                    <option value="current">Solo estación actual</option>
-                    <option value="pending">Solo pendientes</option>
+                  <select id="cc-filter-select" aria-label="Filtrar por estación o estado" data-i18n-aria="cc.filterStateAria">
+                    <option value="all" data-i18n="cc.filterAllSeasons">Todas las estaciones</option>
+                    <option value="current" data-i18n="cc.filterCurrentSeason">Solo estación actual</option>
+                    <option value="pending" data-i18n="cc.filterPending">Solo pendientes</option>
                   </select>
                 </div>
               </header>
@@ -503,11 +517,11 @@
 
             <article class="inv-panel">
               <header class="panel-header">
-                <h2>Árbol de Dependencias</h2>
-                <button type="button" class="btn-mini" id="clear-dep-btn" hidden>Limpiar</button>
+                <h2 data-i18n="cc.depTreeTitle">Árbol de Dependencias</h2>
+                <button type="button" class="btn-mini" id="clear-dep-btn" hidden data-i18n="cc.clearDepBtn">Limpiar</button>
               </header>
               <div class="inv-slot dependency-box" id="dependency-viewer">
-                <p class="dep-empty">Haz clic en "Ver ruta" en cualquier ítem para revisar sus requisitos previos.</p>
+                <p class="dep-empty" data-i18n="cc.depEmpty">Haz clic en "Ver ruta" en cualquier ítem para revisar sus requisitos previos.</p>
               </div>
             </article>
           </div>
@@ -519,20 +533,20 @@
         <section id="view-acerca-de" class="tab-view" role="tabpanel" aria-labelledby="tab-acerca-de">
           <article class="inv-panel">
             <header class="panel-header">
-              <h2>Acerca de JunimoStats</h2>
-              <span class="season-pill">Stardew Valley 1.6</span>
+              <h2 data-i18n="about.title">Acerca de JunimoStats</h2>
+              <span class="season-pill" data-i18n="about.versionPill">Stardew Valley 1.6</span>
             </header>
 
             <div class="inv-slot about-hero">
               
               <div class="about-copy">
-                <p>
+                <p data-i18n-html="about.descriptionHtml">
                   <strong>JunimoStats</strong> es una aplicación web de apoyo y analítica para
                   <em>Stardew Valley</em> diseñada para optimizar la rentabilidad de cultivos,
                   gestionar regalos y amistad con los aldeanos, y dar seguimiento al Centro Cívico
                   importando directamente tu archivo de partida.
                 </p>
-                <div class="about-stack" aria-label="Tecnologías utilizadas">
+                <div class="about-stack" aria-label="Tecnologías utilizadas" data-i18n-aria="about.stackAria">
                   <span class="about-chip">Node.js</span>
                   <span class="about-chip">Express</span>
                   <span class="about-chip">MongoDB (NoSQL)</span>
@@ -544,23 +558,23 @@
 
           <section class="inv-panel">
             <header class="panel-header">
-              <h2>Equipo de Desarrollo</h2>
-              <span class="sub-note">Instituto Tecnológico de Tepic · Bases de Datos NoSQL</span>
+              <h2 data-i18n="about.teamTitle">Equipo de Desarrollo</h2>
+              <span class="sub-note" data-i18n="about.schoolSubtitle">Instituto Tecnológico de Tepic · Bases de Datos NoSQL</span>
             </header>
 
             <div class="team-grid">
               <article class="inv-slot team-card">
                 <div class="team-card-head">
                   <div class="team-avatar">
-                    <img class="team-portrait team-portrait--crop" src="assets/img/lilith.jpeg" alt="Retrato pixel art de Lilith Moreno Haro" loading="lazy">
+                    <img class="team-portrait team-portrait--crop" src="assets/img/lilith.jpeg" alt="Retrato pixel art de Lilith Moreno Haro" data-i18n-alt="about.lilithAlt" loading="lazy">
                   </div>
                   <div class="team-identity">
                     <h3 class="team-name">Lilith Moreno Haro</h3>
                     <span class="team-handle">@lelehyeok</span>
                   </div>
                 </div>
-                <span class="team-role">Desarrollo Full-Stack</span>
-                <p class="team-desc">
+                <span class="team-role" data-i18n="about.lilithRole">Desarrollo Full-Stack</span>
+                <p class="team-desc" data-i18n="about.lilithDesc">
                   Diseño de interfaz, catálogo de datos, integración de partidas y funcionalidades del proyecto.
                 </p>
               </article>
@@ -568,15 +582,15 @@
               <article class="inv-slot team-card">
                 <div class="team-card-head">
                   <div class="team-avatar">
-                    <img class="team-portrait" src="assets/img/vale.jpeg" alt="Retrato pixel art de Valeria Cervantes Pérez" loading="lazy">
+                    <img class="team-portrait" src="assets/img/vale.jpeg" alt="Retrato pixel art de Valeria Cervantes Pérez" data-i18n-alt="about.valeAlt" loading="lazy">
                   </div>
                   <div class="team-identity">
                     <h3 class="team-name">Valeria Cervantes Pérez</h3>
                     <span class="team-handle">@vlcrvnts</span>
                   </div>
                 </div>
-                <span class="team-role">Desarrollo Frontend &amp; UI</span>
-                <p class="team-desc">
+                <span class="team-role" data-i18n="about.valeRole">Desarrollo Frontend &amp; UI</span>
+                <p class="team-desc" data-i18n="about.valeDesc">
                   Interfaz temática de Stardew Valley, componentes interactivos, responsividad y experiencia de usuario.
                 </p>
               </article>
@@ -584,15 +598,15 @@
               <article class="inv-slot team-card">
                 <div class="team-card-head">
                   <div class="team-avatar">
-                    <img class="team-portrait" src="assets/img/dess.jpeg" alt="Retrato pixel art de Dessiré Saucedo Dominguez" loading="lazy">
+                    <img class="team-portrait" src="assets/img/dess.jpeg" alt="Retrato pixel art de Dessiré Saucedo Dominguez" data-i18n-alt="about.dessAlt" loading="lazy">
                   </div>
                   <div class="team-identity">
                     <h3 class="team-name">Dessiré Saucedo Dominguez</h3>
                     <span class="team-handle">@dsaucedod</span>
                   </div>
                 </div>
-                <span class="team-role">Backend &amp; Base de Datos</span>
-                <p class="team-desc">
+                <span class="team-role" data-i18n="about.dessRole">Backend &amp; Base de Datos</span>
+                <p class="team-desc" data-i18n="about.dessDesc">
                   Modelado NoSQL en MongoDB, endpoints de la API REST y sincronización de granjas.
                 </p>
               </article>
@@ -605,6 +619,7 @@
     </div>
   </div>
 
+  <script src="js/idiomas.js"></script>
   <script src="js/estado.js"></script>
   <script src="js/lectorPartida.js"></script>
   <script src="js/apiGranjas.js"></script>
