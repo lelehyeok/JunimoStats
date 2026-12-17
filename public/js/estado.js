@@ -127,6 +127,7 @@ function initIconSelect(selectEl) {
   wrap.appendChild(selectEl);
   selectEl.classList.add('icon-select-native');
   selectEl.tabIndex = -1;
+  selectEl.setAttribute('aria-hidden', 'true');
 
   const trigger = document.createElement('button');
   trigger.type = 'button';
@@ -205,6 +206,9 @@ function initIconSelect(selectEl) {
   if (selectEl.id && typeof document.querySelector === 'function') {
     const labelEl = document.querySelector(`label[for="${selectEl.id}"]`);
     if (labelEl) {
+      if (!labelEl.id) labelEl.id = `${selectEl.id}-label`;
+      triggerLabel.id = `${selectEl.id}-value`;
+      trigger.setAttribute('aria-labelledby', `${labelEl.id} ${triggerLabel.id}`);
       labelEl.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -293,9 +297,12 @@ function populateVillagerSelect() {
     const select = document.getElementById(id);
     if (!select) return;
     const previous = select.value;
-    select.innerHTML = getVisibleVillagers().map((v) => `
-      <option value="${v.key}" data-icon="${getVillagerIconUrl(v)}">${v.name} (Cumple: ${SEASON_NAMES[v.birthday.season]} ${v.birthday.day})</option>
-    `).join('');
+    select.innerHTML = getVisibleVillagers().map((v) => {
+      const seasonLabel = Object.hasOwn(SEASON_NAMES, v.birthday.season) ? SEASON_NAMES[v.birthday.season] : '';
+      return `
+      <option value="${escapeHtml(v.key)}" data-icon="${escapeHtml(getVillagerIconUrl(v))}">${escapeHtml(v.name)} (Cumple: ${escapeHtml(seasonLabel)} ${v.birthday.day})</option>
+    `;
+    }).join('');
     if ([...select.options].some((option) => option.value === previous)) {
       select.value = previous;
     }
@@ -310,7 +317,7 @@ function populateGiftOptions() {
     .sort((a, b) => a.localeCompare(b, 'es'));
   validGiftNameByNorm = new Map(names.map((name) => [normalizeText(name), name]));
   document.getElementById('gift-options').innerHTML =
-    names.map((name) => `<option value="${name}"></option>`).join('');
+    names.map((name) => `<option value="${escapeHtml(name)}"></option>`).join('');
 }
 
 let bundlesCatalog = [];

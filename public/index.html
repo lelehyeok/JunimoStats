@@ -17,32 +17,32 @@
 
     <!-- PESTAÑAS SUPERIORES -->
     <header class="top-tabs-bar">
-      <nav class="tab-nav" aria-label="Navegación principal">
-        <button type="button" class="stardew-tab active" data-tab="resumen" title="Resumen">
+      <div class="tab-nav" role="tablist" aria-label="Navegación principal">
+        <button type="button" class="stardew-tab active" id="tab-resumen" role="tab" aria-selected="true" aria-controls="view-resumen" tabindex="0" data-tab="resumen" title="Resumen">
           <img class="pixel-icon" src="assets/img/Backpack.png" alt="">
           <span class="tab-label">Resumen</span>
         </button>
 
-        <button type="button" class="stardew-tab" data-tab="economia" title="Economía">
+        <button type="button" class="stardew-tab" id="tab-economia" role="tab" aria-selected="false" aria-controls="view-economia" tabindex="-1" data-tab="economia" title="Economía">
           <img class="pixel-icon" src="assets/img/Gold.png" alt="">
           <span class="tab-label">Economía</span>
         </button>
 
-        <button type="button" class="stardew-tab" data-tab="relaciones" title="Relaciones">
+        <button type="button" class="stardew-tab" id="tab-relaciones" role="tab" aria-selected="false" aria-controls="view-relaciones" tabindex="-1" data-tab="relaciones" title="Relaciones">
           <img class="pixel-icon" src="assets/img/HeartIconLarge.png" alt="">
           <span class="tab-label">Relaciones</span>
         </button>
 
-        <button type="button" class="stardew-tab" data-tab="centro-civico" title="Centro Cívico">
+        <button type="button" class="stardew-tab" id="tab-centro-civico" role="tab" aria-selected="false" aria-controls="view-centro-civico" tabindex="-1" data-tab="centro-civico" title="Centro Cívico">
           <img class="pixel-icon" src="assets/img/Golden_Scroll.png" alt="">
           <span class="tab-label">Centro Cívico</span>
         </button>
 
-        <button type="button" class="stardew-tab" data-tab="acerca-de" title="Acerca de">
+        <button type="button" class="stardew-tab" id="tab-acerca-de" role="tab" aria-selected="false" aria-controls="view-acerca-de" tabindex="-1" data-tab="acerca-de" title="Acerca de">
           <img class="pixel-icon" src="assets/img/Blue_Chicken.png" alt="">
           <span class="tab-label">Acerca de</span>
         </button>
-      </nav>
+      </div>
     </header>
 
     <!-- TABLERO PRINCIPAL DE MADERA -->
@@ -70,9 +70,9 @@
                 </button>
               </div>
 
-              <dialog class="save-help-modal" id="save-help-modal">
+              <dialog class="save-help-modal" id="save-help-modal" aria-labelledby="save-help-title">
                 <div class="save-help-header">
-                  <h3>¿Dónde está mi partida?</h3>
+                  <h3 id="save-help-title">¿Dónde está mi partida?</h3>
                   <button type="button" class="close-btn" id="close-save-help-btn" aria-label="Cerrar">X</button>
                 </div>
 
@@ -165,7 +165,7 @@
               <label for="season-select">Fecha:</label>
               <div class="date-controls">
                 <span>Día</span>
-                <input type="number" id="day-input" min="1" max="28" step="1" inputmode="numeric" value="1">
+                <input type="number" id="day-input" aria-label="Día" min="1" max="28" step="1" inputmode="numeric" value="1">
                 <span>de</span>
                 <select id="season-select">
                   <option value="spring" selected>Primavera</option>
@@ -217,7 +217,7 @@
         <!-- ================================================
              PESTAÑA 1: RESUMEN
              ================================================ -->
-        <section id="view-resumen" class="tab-view active">
+        <section id="view-resumen" class="tab-view active" role="tabpanel" aria-labelledby="tab-resumen">
           <div class="kpi-slots-grid">
             <article class="inv-slot kpi-slot">
               <span class="slot-index">1</span>
@@ -252,7 +252,7 @@
                 </select>
               </header>
               <div class="chart-container">
-                <canvas id="crops-scatter-chart" width="640" height="260"></canvas>
+                <canvas id="crops-scatter-chart" role="img" aria-label="Gráfica de dispersión de rentabilidad de cultivos" width="640" height="260"></canvas>
                 <div class="chart-tooltip" id="chart-tooltip" hidden></div>
               </div>
               <div class="chart-legend" aria-label="Leyenda de la gráfica">
@@ -290,7 +290,7 @@
         <!-- ================================================
              PESTAÑA 2: ECONOMÍA Y CULTIVOS
              ================================================ -->
-        <section id="view-economia" class="tab-view">
+        <section id="view-economia" class="tab-view" role="tabpanel" aria-labelledby="tab-economia">
           <div class="inv-panel">
             <header class="panel-header">
               <h2>Agregar Cultivo a la Simulación (<span class="current-season-label">Primavera</span>)</h2>
@@ -372,7 +372,7 @@
         <!-- ================================================
              PESTAÑA 3: RELACIONES
              ================================================ -->
-        <section id="view-relaciones" class="tab-view">
+        <section id="view-relaciones" class="tab-view" role="tabpanel" aria-labelledby="tab-relaciones">
           <div class="two-col-grid">
             <!-- Buscador inverso completo -->
             <article class="inv-panel">
@@ -381,7 +381,7 @@
               </header>
 
               <div class="inventory-selector">
-                <input type="text" id="item-tag-input" list="gift-options" maxlength="50" placeholder="Escribe un ítem y presiona Enter (ej. Café, Amatista)...">
+                <input type="text" id="item-tag-input" aria-label="Buscar regalo del cofre" list="gift-options" maxlength="50" placeholder="Escribe un ítem y presiona Enter (ej. Café, Amatista)...">
                 <datalist id="gift-options"></datalist>
                 <button type="button" class="wood-btn-inline" id="add-tag-btn">Añadir</button>
               </div>
@@ -468,7 +468,7 @@
         <!-- ================================================
              PESTAÑA 4: CENTRO CIVICO
              ================================================ -->
-        <section id="view-centro-civico" class="tab-view">
+        <section id="view-centro-civico" class="tab-view" role="tabpanel" aria-labelledby="tab-centro-civico">
           <!-- Progreso por recompensa -->
           <div class="inv-panel">
             <header class="panel-header">
@@ -516,7 +516,7 @@
         <!-- ================================================
              PESTAÑA 5: ACERCA DE
              ================================================ -->
-        <section id="view-acerca-de" class="tab-view">
+        <section id="view-acerca-de" class="tab-view" role="tabpanel" aria-labelledby="tab-acerca-de">
           <article class="inv-panel">
             <header class="panel-header">
               <h2>Acerca de JunimoStats</h2>

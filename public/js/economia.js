@@ -57,7 +57,10 @@ const FERTILIZER_QUALITY_LEVEL = {
 };
 
 function isValidFertilizer(value) {
-  return FERTILIZER_SPEED_PCT[value] !== undefined || FERTILIZER_QUALITY_LEVEL[value] !== undefined;
+  return (
+    typeof value === 'string' &&
+    (Object.hasOwn(FERTILIZER_SPEED_PCT, value) || Object.hasOwn(FERTILIZER_QUALITY_LEVEL, value))
+  );
 }
 
 // usa farmingLevel del XML si hay partida; en modo libre lo infiere de la profesión (5 o 10)
@@ -172,7 +175,7 @@ function populateCropSelect() {
   const select = document.getElementById('crop-select');
   const allowed = getSeasonCrops(state.season);
   select.innerHTML = allowed
-    .map((c) => `<option value="${c.id}" data-icon="${getCropIconUrl(c)}">${c.name} (${c.seedCost}g · ${c.growDays}d)</option>`)
+    .map((c) => `<option value="${escapeHtml(c.id)}" data-icon="${escapeHtml(getCropIconUrl(c))}">${escapeHtml(c.name)} (${c.seedCost}g · ${c.growDays}d)</option>`)
     .join('');
   refreshIconSelect(select);
 }
@@ -252,7 +255,7 @@ function renderEconomyTable() {
 
     return `
       <tr>
-        <td><strong>${crop.name}</strong>${multiTag}</td>
+        <td><strong>${escapeHtml(crop.name)}</strong>${multiTag}</td>
         <td>${entry.qty}</td>
         <td>${m.totalCost.toLocaleString()}g</td>
         <td>${m.effectiveGrow}d${crop.regrow ? ` (+${crop.regrow}d)` : ''}</td>

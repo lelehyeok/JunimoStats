@@ -4,16 +4,25 @@ let farmSyncTimer = null;
 let farmSessionVersion = 0;
 
 function readFarmStorage() {
+  const emptyByGameId = Object.create(null);
   try {
     const raw = localStorage.getItem(FARM_STORAGE_KEY);
-    if (!raw) return { currentToken: null, byGameId: {} };
+    if (!raw) return { currentToken: null, byGameId: emptyByGameId };
     const parsed = JSON.parse(raw);
+    const byGameId = Object.create(null);
+    if (parsed?.byGameId && typeof parsed.byGameId === 'object' && !Array.isArray(parsed.byGameId)) {
+      Object.keys(parsed.byGameId).forEach((gid) => {
+        if (typeof parsed.byGameId[gid] === 'string') {
+          byGameId[gid] = parsed.byGameId[gid];
+        }
+      });
+    }
     return {
       currentToken: typeof parsed?.currentToken === 'string' ? parsed.currentToken : null,
-      byGameId: parsed?.byGameId && typeof parsed.byGameId === 'object' ? parsed.byGameId : {}
+      byGameId
     };
   } catch {
-    return { currentToken: null, byGameId: {} };
+    return { currentToken: null, byGameId: emptyByGameId };
   }
 }
 
@@ -213,7 +222,7 @@ function applySavedFarm(farm) {
     state.budget = farm.money;
     if (budgetInput) budgetInput.value = state.budget;
   }
-  if (farm.season && SEASON_NAMES[farm.season]) {
+  if (farm.season && Object.hasOwn(SEASON_NAMES, farm.season)) {
     state.season = farm.season;
     if (seasonSelect) seasonSelect.value = state.season;
   }
@@ -231,17 +240,35 @@ function applySavedFarm(farm) {
     fishing: { lv5: null, lv10: null },
     combat: { lv5: null, lv10: null }
   };
-  (farm.professions || []).forEach((slug) => {
+  (Array.isArray(farm.professions) ? farm.professions : []).forEach((slug) => {
+    if (!Object.hasOwn(PROFESSION_META_BY_SLUG, slug)) return;
     const meta = PROFESSION_META_BY_SLUG[slug];
-    if (meta) skills[meta.skill][meta.tier] = slug;
+    skills[meta.skill][meta.tier] = slug;
   });
   state.skills = skills;
-  state.skillLevels = farm.skillLevels || null;
+  if (farm.skillLevels && typeof farm.skillLevels === 'object' && !Array.isArray(farm.skillLevels)) {
+    const clampSkill = (val) => {
+      const n = Number(val);
+      return Number.isFinite(n) ? Math.min(10, Math.max(0, Math.floor(n))) : 0;
+    };
+    state.skillLevels = {
+      farming: clampSkill(farm.skillLevels.farming),
+      mining: clampSkill(farm.skillLevels.mining),
+      foraging: clampSkill(farm.skillLevels.foraging),
+      fishing: clampSkill(farm.skillLevels.fishing),
+      combat: clampSkill(farm.skillLevels.combat)
+    };
+  } else {
+    state.skillLevels = null;
+  }
 
   if (Array.isArray(farm.friendship) && farm.friendship.length > 0) {
     state.metVillagers = new Set(farm.friendship.map((f) => f.villagerKey));
     state.friendship = Object.fromEntries(
-      farm.friendship.map((f) => [f.villagerKey, { points: f.points, status: f.status ?? null }])
+      farm.friendship.map((f) => [
+        f.villagerKey,
+        { points: Math.max(0, Number(f.points) || 0), status: f.status ?? null }
+      ])
     );
   } else {
     state.metVillagers = new Set();

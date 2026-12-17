@@ -46,7 +46,10 @@ if (clearSaveBtn) {
 
 function switchTab(tabId) {
   document.querySelectorAll('.stardew-tab').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tabId);
+    const isActive = btn.dataset.tab === tabId;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', String(isActive));
+    btn.setAttribute('tabindex', isActive ? '0' : '-1');
   });
   document.querySelectorAll('.tab-view').forEach((view) => {
     view.classList.toggle('active', view.id === `view-${tabId}`);
@@ -57,9 +60,27 @@ function switchTab(tabId) {
   }
 }
 
-document.querySelectorAll('.stardew-tab').forEach((btn) => {
+const mainTabs = [...document.querySelectorAll('.stardew-tab')];
+mainTabs.forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
+
+const mainTabList = document.querySelector('.tab-nav');
+if (mainTabList && mainTabs.length > 0) {
+  mainTabList.addEventListener('keydown', (event) => {
+    const currentIdx = mainTabs.findIndex((btn) => btn.classList.contains('active'));
+    if (currentIdx === -1) return;
+    let nextIdx = null;
+    if (event.key === 'ArrowRight') nextIdx = (currentIdx + 1) % mainTabs.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + mainTabs.length) % mainTabs.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = mainTabs.length - 1;
+    if (nextIdx === null) return;
+    event.preventDefault();
+    switchTab(mainTabs[nextIdx].dataset.tab);
+    mainTabs[nextIdx].focus?.();
+  });
+}
 
 document.getElementById('goto-cc-btn').addEventListener('click', () => switchTab('centro-civico'));
 document.getElementById('goto-rel-btn').addEventListener('click', () => switchTab('relaciones'));
@@ -135,8 +156,9 @@ saveFileInput.addEventListener('change', (e) => {
         state.budget = Number(moneyNode.textContent);
         budgetInput.value = state.budget;
       }
-      if (seasonNode && SEASON_NAMES[seasonNode.textContent]) {
-        state.season = seasonNode.textContent;
+      const seasonText = (seasonNode?.textContent || '').trim();
+      if (Object.hasOwn(SEASON_NAMES, seasonText)) {
+        state.season = seasonText;
         seasonSelect.value = state.season;
       }
       if (dayNode && !isNaN(Number(dayNode.textContent))) {
@@ -359,7 +381,8 @@ function renderSkillDropdowns() {
     }).join('');
 
     
-    const levelTag = state.skillLevels ? ` (Nv. ${state.skillLevels[skill.key]})` : '';
+    const rawLevel = state.skillLevels ? Number(state.skillLevels[skill.key]) : NaN;
+    const levelTag = Number.isFinite(rawLevel) ? ` (Nv. ${Math.min(10, Math.max(0, Math.floor(rawLevel)))})` : '';
     const isLocked = state.saveLoaded;
     return `
       <div class="skill-dropdown ${!isLocked && isOpen ? 'open' : ''} ${isLocked ? 'is-locked' : ''}" data-dropdown="${skill.key}">
@@ -375,7 +398,7 @@ function renderSkillDropdowns() {
               <img class="skill-icon" src="${skill.icon}" alt="">
               <span>${skill.label}${levelTag}</span>
             </span>
-            ${isLocked ? '' : '<span class="skill-caret">v</span>'}
+            ${isLocked ? '' : '<span class="skill-caret" aria-hidden="true">v</span>'}
           </span>
           <span class="skill-summary">${getSkillSummaryText(skill)}</span>
         </button>
@@ -391,6 +414,7 @@ function renderSkillDropdowns() {
       const key = btn.dataset.toggleSkill;
       openSkillKey = openSkillKey === key ? null : key;
       renderSkillDropdowns();
+      container.querySelector(`[data-toggle-skill="${key}"]`)?.focus?.();
     });
   });
 
@@ -416,8 +440,8 @@ function renderSkillDropdowns() {
         current.lv10 = cb.checked ? prof : null;
       }
 
-
       renderSkillDropdowns();
+      container.querySelector(`input[data-skill="${skill}"][data-prof="${prof}"]`)?.focus?.();
       if (skill === 'farming') {
         renderEconomyTable();
         drawScatterChart();
@@ -436,8 +460,14 @@ document.addEventListener('click', () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && openSkillKey !== null) {
+    const skillsGrid = document.getElementById('skills-grid');
+    const hadFocusInside = Boolean(skillsGrid?.contains?.(document.activeElement));
+    const closedKey = openSkillKey;
     openSkillKey = null;
     renderSkillDropdowns();
+    if (hadFocusInside) {
+      skillsGrid?.querySelector(`[data-toggle-skill="${closedKey}"]`)?.focus?.();
+    }
   }
 });
 

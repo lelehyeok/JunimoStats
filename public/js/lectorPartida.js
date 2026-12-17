@@ -49,8 +49,8 @@ function parseCommunityCenterSave(xml) {
   }
 
   // cada partida guarda sus propias definiciones en <bundleData> (mods como SVE añaden ítems aquí)
-  const bundleDataByKey = {};
-  const bundleDataById = {};
+  const bundleDataByKey = Object.create(null);
+  const bundleDataById = Object.create(null);
   const bundleDataNode = getXmlDirectChild(root, 'bundleData');
   if (bundleDataNode) {
     [...bundleDataNode.children].forEach((item) => {
@@ -386,10 +386,11 @@ function parseAndValidateStardewSaveXml(rawText) {
   const gameIdNode = getXmlDirectChild(root, 'uniqueIDForThisGame');
   const dayNum = Number(dayNode?.textContent);
 
+  const seasonText = (seasonNode?.textContent || '').trim();
   if (
     !playerNode ||
     !farmNode?.textContent?.trim() ||
-    !seasonNode || !SEASON_NAMES[seasonNode.textContent] ||
+    !Object.hasOwn(SEASON_NAMES, seasonText) ||
     !Number.isInteger(dayNum) || dayNum < 1 || dayNum > 28 ||
     (!locationsNode && !gameIdNode)
   ) {

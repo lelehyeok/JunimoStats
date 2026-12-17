@@ -4,7 +4,7 @@ function renderRelations() {
   const summaryBox = document.getElementById('summary-villager-results');
 
   tagsBox.innerHTML = state.chestItems.map((item, idx) => `
-    <span class="inv-tag" title="${escapeHtml(item)}"><span class="inv-tag-text">${escapeHtml(item)}</span> <button type="button" data-remove-tag="${idx}" aria-label="Quitar">x</button></span>
+    <span class="inv-tag" title="${escapeHtml(item)}"><span class="inv-tag-text">${escapeHtml(item)}</span> <button type="button" data-remove-tag="${idx}" aria-label="Quitar ${escapeHtml(item)}">x</button></span>
   `).join('');
 
   tagsBox.querySelectorAll('[data-remove-tag]').forEach((btn) => {
@@ -45,8 +45,8 @@ function renderRelations() {
   const cardsHtml = matches.length
     ? matches.map((m) => `
         <div class="inv-slot villager-slot">
-          <strong>${m.name}</strong>
-          <span class="match-love">Ama: ${m.loved.join(', ')}</span>
+          <strong>${escapeHtml(m.name)}</strong>
+          <span class="match-love">Ama: ${m.loved.map(escapeHtml).join(', ')}</span>
         </div>
       `).join('')
     : '<p class="dep-empty">Agrega ítems como Café, Amatista, Vino o Queso de cabra para encontrar coincidencias.</p>';
@@ -65,7 +65,7 @@ function renderRelations() {
   const bdayBanner = document.getElementById('birthday-banner');
   if (bdayBanner) {
     if (todayBdays.length > 0) {
-      const names = todayBdays.map((v) => v.name).join(' y ');
+      const names = todayBdays.map((v) => escapeHtml(v.name)).join(' y ');
       bdayBanner.innerHTML = `<img class="pixel-icon-sm" src="assets/img/HeartIconLarge.png" alt=""><span>¡Hoy es cumpleaños de ${names}!</span>`;
       bdayBanner.hidden = false;
     } else {
@@ -132,11 +132,11 @@ function renderSharedTastes() {
   sharedGrid.innerHTML = shared.length
     ? shared.map((gift) => `
         <div class="inv-slot graph-node-card">
-          <span class="graph-node-title">${gift.name}</span>
-          <span class="graph-links">Lo comparte con: ${gift.others.join(' · ')}</span>
+          <span class="graph-node-title">${escapeHtml(gift.name)}</span>
+          <span class="graph-links">Lo comparte con: ${gift.others.map(escapeHtml).join(' · ')}</span>
         </div>
       `).join('')
-    : `<p class="dep-empty">Ningún regalo de ${chosen.name} lo ama otro aldeano visible.</p>`;
+    : `<p class="dep-empty">Ningún regalo de ${escapeHtml(chosen.name)} lo ama otro aldeano visible.</p>`;
 }
 
 const sharedVillagerSelect = document.getElementById('shared-villager-select');
@@ -365,7 +365,7 @@ function updateHeartCalculator() {
     } else if (villager.canBeRomanced && cap === 10) {
       hint = ' Para pasar de 10 necesitas casarte (llegas a 14).';
     }
-    lines.push(`Con ${villager.name} el máximo ahora es ${cap} corazones.${hint}`);
+    lines.push(`Con ${escapeHtml(villager.name)} el máximo ahora es ${cap} corazones.${hint}`);
   }
 
   if (villager) {
@@ -379,7 +379,7 @@ function updateHeartCalculator() {
         // prioriza regalos propios antes que los 5 amores universales
         .sort((a, b) => Number(UNIVERSAL_LOVE_IDS.has(a.itemId)) - Number(UNIVERSAL_LOVE_IDS.has(b.itemId)))
         .slice(0, 5)
-        .map((gift) => `${gift.name} (x${qtyByItemId.get(gift.itemId)})`);
+        .map((gift) => `${escapeHtml(gift.name)} (x${qtyByItemId.get(gift.itemId)})`);
       if (ownedLoves.length > 0) {
         lines.push(`<span class="heart-chest-note">Tienes en cofres: ${ownedLoves.join(', ')}.</span>`);
       }
@@ -388,7 +388,7 @@ function updateHeartCalculator() {
     const ideas = villager.loves
       .filter((gift) => !UNIVERSAL_LOVE_IDS.has(gift.itemId))
       .slice(0, 6)
-      .map((gift) => gift.name);
+      .map((gift) => escapeHtml(gift.name));
     if (ideas.length > 0) lines.push(`Regalos que ama: ${ideas.join(', ')}.`);
   }
 

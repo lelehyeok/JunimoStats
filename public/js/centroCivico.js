@@ -161,9 +161,9 @@ function syncCcBundleSelect(unlockedMissing) {
     .map((room) => {
       const group = byRoom.get(room);
       const opts = group.bundles
-        .map((b) => `<option value="${b.id}">${b.name}</option>`)
+        .map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`)
         .join('');
-      return `<optgroup label="${group.label}">${opts}</optgroup>`;
+      return `<optgroup label="${escapeHtml(group.label)}">${opts}</optgroup>`;
     })
     .join('');
 
@@ -230,10 +230,10 @@ function renderCommunityCenter() {
       : seasonalItems.slice(0, 5).map((item) => `
     <li class="${item.done ? 'completed' : ''}">
       <label>
-        <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''}>
+        <input type="checkbox" data-cc-toggle="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''}>
         <span class="item-info">
-          <span class="cc-item-head"><strong>${item.name}</strong>${renderCcStockBadge(item)}</span>
-          <small>${item.bundle} · ${item.note}</small>
+          <span class="cc-item-head"><strong>${escapeHtml(item.name)}</strong>${renderCcStockBadge(item)}</span>
+          <small>${escapeHtml(item.bundle)} · ${escapeHtml(item.note)}</small>
         </span>
       </label>
     </li>
@@ -276,10 +276,10 @@ function renderCommunityCenter() {
         return `
       <div class="inv-slot reward-card">
         <div class="reward-head">
-          <span>${stats.roomReward}</span>
+          <span>${escapeHtml(stats.roomReward)}</span>
           <span>${rPct}% (${stats.done}/${stats.total})</span>
         </div>
-        <small>${stats.roomName}</small>
+        <small>${escapeHtml(stats.roomName)}</small>
         <div class="progress-track">
           <div class="progress-fill" style="width: ${rPct}%"></div>
         </div>
@@ -293,10 +293,10 @@ function renderCommunityCenter() {
       cards.push(`
       <div class="inv-slot reward-card">
         <div class="reward-head">
-          <span>${missingBundleItems[0].roomReward}</span>
+          <span>${escapeHtml(missingBundleItems[0].roomReward)}</span>
           <span>${mPct}% (${shownDone}/${missingRequired})</span>
         </div>
-        <small>${missingBundleItems[0].roomName}</small>
+        <small>${escapeHtml(missingBundleItems[0].roomName)}</small>
         <div class="progress-track">
           <div class="progress-fill" style="width: ${mPct}%"></div>
         </div>
@@ -349,15 +349,15 @@ function renderCommunityCenter() {
           item.id === selectedCcDepId ? 'is-selected' : ''
         ].filter(Boolean).join(' ');
         return `
-    <li class="${classes}" data-cc-row="${item.id}">
+    <li class="${classes}" data-cc-row="${escapeHtml(item.id)}">
       <label ${isLocked ? 'title="Ya entregado en tu partida"' : ''}>
-        <input type="checkbox" data-cc-toggle="${item.id}" ${item.done ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
+        <input type="checkbox" data-cc-toggle="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
         <span class="item-info">
-          <span class="cc-item-head"><strong>${item.name} (${ccSeasonLabel(item)})</strong>${renderCcStockBadge(item, isBundleDone)}</span>
-          <small>${item.bundle} · ${item.note}</small>
+          <span class="cc-item-head"><strong>${escapeHtml(item.name)} (${escapeHtml(ccSeasonLabel(item))})</strong>${renderCcStockBadge(item, isBundleDone)}</span>
+          <small>${escapeHtml(item.bundle)} · ${escapeHtml(item.note)}</small>
         </span>
       </label>
-      <button type="button" class="btn-mini" data-cc-dep="${item.id}">Ver ruta</button>
+      <button type="button" class="btn-mini" data-cc-dep="${escapeHtml(item.id)}">Ver ruta</button>
     </li>
   `;
       }).join('');
@@ -438,10 +438,10 @@ function renderCommunityCenter() {
         li.classList.toggle('is-selected', li.dataset.ccRow === selectedCcDepId);
       });
       viewer.innerHTML = `
-        <h3 class="dep-title">${target.name} (${target.reward})</h3>
+        <h3 class="dep-title">${escapeHtml(target.name)} (${escapeHtml(target.reward)})</h3>
         ${target.deps.length === 0
           ? '<p class="dep-empty">Todavía no hay una ruta escrita para este ítem.</p>'
-          : `<ol class="dep-steps">${target.deps.map((step) => `<li>${step}</li>`).join('')}</ol>`}
+          : `<ol class="dep-steps">${target.deps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>`}
       `;
       const clearBtn = document.getElementById('clear-dep-btn');
       if (clearBtn) clearBtn.hidden = false;
