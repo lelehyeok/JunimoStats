@@ -125,6 +125,7 @@ body {
 .close-btn:focus-visible,
 .skill-trigger:focus-visible,
 .save-help-trigger:focus-visible,
+.save-help-tab:focus-visible,
 .seasonal-undo-btn:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -1779,9 +1780,42 @@ select option:checked {
   line-height: 1.45;
 }
 
+.save-help-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.save-help-tab {
+  padding: 6px 8px;
+  border: 2px solid #6b3410;
+  border-radius: 4px;
+  background-color: #e8b874;
+  color: #4a230b;
+  font-family: var(--font-pixel);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.save-help-tab:not(.active):hover {
+  background-color: #f0bc74;
+}
+
+.save-help-tab.active {
+  background-color: #6b3410;
+  color: #fff6e5;
+}
+
 .save-help-steps {
   margin: 0 0 14px 0;
   padding-left: 20px;
+}
+
+.save-help-steps[hidden] {
+  display: none;
 }
 
 .save-help-steps li {
@@ -2037,6 +2071,10 @@ select option:checked {
   .upload-trigger {
     width: 100%;
     justify-content: center;
+  }
+
+  .save-help-tabs {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   /* Habilidades en 1 columna para evitar que el menú desplegable se corte */

@@ -64,25 +64,29 @@ document.querySelectorAll('.stardew-tab').forEach((btn) => {
 document.getElementById('goto-cc-btn').addEventListener('click', () => switchTab('centro-civico'));
 document.getElementById('goto-rel-btn').addEventListener('click', () => switchTab('relaciones'));
 
-const copySavePathBtn = document.getElementById('copy-save-path-btn');
-if (copySavePathBtn) {
-  copySavePathBtn.addEventListener('click', async () => {
-    const pathElement = document.getElementById('save-path-text');
+document.querySelectorAll('.copy-save-path-btn').forEach((btn) => {
+  let resetTimer = null;
+  btn.addEventListener('click', async () => {
+    const pathElement = btn.closest('.save-path-box')?.querySelector('code');
+    if (!pathElement) return;
     try {
       await navigator.clipboard.writeText(pathElement.textContent);
-      copySavePathBtn.textContent = '¡Copiada!';
+      btn.textContent = '¡Copiada!';
     } catch {
       // fallback si el navegador bloquea clipboard: deja el texto seleccionado
       const range = document.createRange();
       range.selectNodeContents(pathElement);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      copySavePathBtn.textContent = 'Copia con Ctrl+C';
+      const selection = window.getSelection?.();
+      if (selection) {
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      btn.textContent = 'Copia el texto';
     }
-    setTimeout(() => { copySavePathBtn.textContent = 'Copiar ruta'; }, 2000);
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => { btn.textContent = 'Copiar ruta'; }, 2000);
   });
-}
+});
 
 saveFileInput.addEventListener('change', (e) => {
   const file = e.target.files[0];
@@ -448,15 +452,64 @@ const closeSaveHelpBtn = document.getElementById('close-save-help-btn');
 const saveHelpModal = document.getElementById('save-help-modal');
 
 if (openSaveHelpBtn && closeSaveHelpBtn && saveHelpModal) {
-  openSaveHelpBtn.addEventListener('click', function () {
+  const saveHelpTabList = saveHelpModal.querySelector('.save-help-tabs');
+  const saveHelpTabs = [...saveHelpModal.querySelectorAll('.save-help-tab')];
+  const saveHelpPanels = [...saveHelpModal.querySelectorAll('[data-os-panel]')];
+
+  const detectUserOs = () => {
+    const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+    const touchPoints = typeof navigator !== 'undefined' ? (navigator.maxTouchPoints || 0) : 0;
+    if (/Android/i.test(ua)) return 'android';
+    if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && touchPoints > 1)) return 'ios';
+    if (/Macintosh|Mac OS|Linux/i.test(ua)) return 'mac';
+    return 'windows';
+  };
+
+  const setSaveHelpOs = (os) => {
+    const targetOs = saveHelpTabs.some((tab) => tab.dataset.os === os) ? os : 'windows';
+    saveHelpTabs.forEach((tab) => {
+      const isSelected = tab.dataset.os === targetOs;
+      tab.classList.toggle('active', isSelected);
+      tab.setAttribute('aria-selected', String(isSelected));
+      tab.setAttribute('tabindex', isSelected ? '0' : '-1');
+    });
+    saveHelpPanels.forEach((panel) => {
+      panel.hidden = panel.dataset.osPanel !== targetOs;
+    });
+  };
+
+  saveHelpTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      setSaveHelpOs(tab.dataset.os);
+    });
+  });
+
+  if (saveHelpTabList && saveHelpTabs.length > 0) {
+    saveHelpTabList.addEventListener('keydown', (event) => {
+      const currentIdx = saveHelpTabs.findIndex((tab) => tab.classList.contains('active'));
+      if (currentIdx === -1) return;
+      let nextIdx = null;
+      if (event.key === 'ArrowRight') nextIdx = (currentIdx + 1) % saveHelpTabs.length;
+      else if (event.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + saveHelpTabs.length) % saveHelpTabs.length;
+      else if (event.key === 'Home') nextIdx = 0;
+      else if (event.key === 'End') nextIdx = saveHelpTabs.length - 1;
+      if (nextIdx === null) return;
+      event.preventDefault();
+      setSaveHelpOs(saveHelpTabs[nextIdx].dataset.os);
+      saveHelpTabs[nextIdx].focus?.();
+    });
+  }
+
+  openSaveHelpBtn.addEventListener('click', () => {
+    setSaveHelpOs(detectUserOs());
     saveHelpModal.showModal();
   });
 
-  closeSaveHelpBtn.addEventListener('click', function () {
+  closeSaveHelpBtn.addEventListener('click', () => {
     saveHelpModal.close();
   });
 
-  saveHelpModal.addEventListener('click', function (event) {
+  saveHelpModal.addEventListener('click', (event) => {
     if (event.target === saveHelpModal) {
       saveHelpModal.close();
     }

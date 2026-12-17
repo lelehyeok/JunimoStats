@@ -77,19 +77,70 @@
                 </div>
 
                 <div class="save-help-body">
-                  <ol class="save-help-steps">
+                  <div class="save-help-tabs" role="tablist" aria-label="Sistema operativo">
+                    <button type="button" class="save-help-tab active" id="save-help-tab-windows" role="tab" aria-selected="true" aria-controls="save-help-panel-windows" tabindex="0" data-os="windows">Windows</button>
+                    <button type="button" class="save-help-tab" id="save-help-tab-mac" role="tab" aria-selected="false" aria-controls="save-help-panel-mac" tabindex="-1" data-os="mac">Mac / Linux</button>
+                    <button type="button" class="save-help-tab" id="save-help-tab-android" role="tab" aria-selected="false" aria-controls="save-help-panel-android" tabindex="-1" data-os="android">Android</button>
+                    <button type="button" class="save-help-tab" id="save-help-tab-ios" role="tab" aria-selected="false" aria-controls="save-help-panel-ios" tabindex="-1" data-os="ios">iOS</button>
+                  </div>
+
+                  <ol class="save-help-steps" id="save-help-panel-windows" role="tabpanel" aria-labelledby="save-help-tab-windows" data-os-panel="windows">
                     <li>
                       Copia esta ruta de Windows:
                       <div class="save-path-box">
                         <code id="save-path-text">%appdata%\StardewValley\Saves</code>
-                        <button type="button" class="wood-btn-inline" id="copy-save-path-btn">Copiar ruta</button>
+                        <button type="button" class="wood-btn-inline copy-save-path-btn" id="copy-save-path-btn">Copiar ruta</button>
                       </div>
                     </li>
                     <li>
-                      Pégala en la barra de direcciones del selector de archivos y presiona <strong>Enter</strong> (abrirá <code>AppData\Roaming\StardewValley\Saves</code>). 
+                      Pégala en la barra de direcciones del selector de archivos y presiona <strong>Enter</strong> (abrirá <code>AppData\Roaming\StardewValley\Saves</code>).
                     </li>
                     <li>
                       Entra a la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y elige el archivo que se llama igual que la carpeta, sin extensión.
+                    </li>
+                  </ol>
+
+                  <ol class="save-help-steps" id="save-help-panel-mac" role="tabpanel" aria-labelledby="save-help-tab-mac" data-os-panel="mac" hidden>
+                    <li>
+                      Copia esta ruta:
+                      <div class="save-path-box">
+                        <code>~/.config/StardewValley/Saves</code>
+                        <button type="button" class="wood-btn-inline copy-save-path-btn">Copiar ruta</button>
+                      </div>
+                    </li>
+                    <li>
+                      Al abrir el selector de archivos, presiona <strong>Cmd + Shift + G</strong> en Mac (o <strong>Ctrl + L</strong> en Linux), pega la ruta y presiona <strong>Enter</strong>.
+                    </li>
+                    <li>
+                      Entra a la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y elige el archivo que se llama igual que la carpeta, sin extensión.
+                    </li>
+                  </ol>
+
+                  <ol class="save-help-steps" id="save-help-panel-android" role="tabpanel" aria-labelledby="save-help-tab-android" data-os-panel="android" hidden>
+                    <li>
+                      Abre un gestor de archivos (como <strong>ZArchiver</strong>) y ve a esta carpeta:
+                      <div class="save-path-box">
+                        <code>Android/data/com.chucklefish.stardewvalley/files/Saves</code>
+                        <button type="button" class="wood-btn-inline copy-save-path-btn">Copiar ruta</button>
+                      </div>
+                    </li>
+                    <li>
+                      Entra a la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y copia el archivo principal (sin extensión) a tu carpeta <strong>Descargas</strong> (Android 11+ bloquea abrir <code>Android/data</code> directo desde el navegador).
+                    </li>
+                    <li>
+                      Toca <strong>Cargar Partida</strong> aquí y selecciona ese archivo desde <strong>Descargas</strong>.
+                    </li>
+                  </ol>
+
+                  <ol class="save-help-steps" id="save-help-panel-ios" role="tabpanel" aria-labelledby="save-help-tab-ios" data-os-panel="ios" hidden>
+                    <li>
+                      Toca <strong>Cargar Partida</strong> aquí y elige <strong>Seleccionar archivo</strong> para abrir la app <strong>Archivos</strong>.
+                    </li>
+                    <li>
+                      Entra a <strong>En mi iPhone</strong> (o <strong>En mi iPad</strong>) y abre la carpeta <strong>Stardew Valley</strong>.
+                    </li>
+                    <li>
+                      Abre la carpeta de tu granja (por ejemplo <code>Granja_123456789</code>) y selecciona el archivo que se llama igual que la carpeta, sin extensión.
                     </li>
                   </ol>
 
