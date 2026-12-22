@@ -12,6 +12,21 @@ function parseXmlNumber(text) {
   return Number(trimmed);
 }
 
+const SVE_ITEM_PREFIX = 'FlashShifter.StardewValleyExpandedCP_';
+const SVE_SOCIAL_NPC_KEYS_SET = new Set([
+  'Andy', 'Apples', 'Claire', 'GuntherSilvian', 'SVE_Henchman',
+  'Lance', 'MarlonFay', 'Martin', 'Morgan', 'MorrisTod',
+  'Olivia', 'Scarlett', 'Sophia', 'Susan', 'Victor'
+]);
+const SVE_LOCATION_NAMES_SET = new Set([
+  'Custom_BlueMoonVineyard', 'Custom_JenkinsHouse', 'Custom_GrandpasShed',
+  'Custom_AdventurerSummit', 'Custom_CastleVillageOutpost', 'Custom_Highlands',
+  'Custom_JunimoWoods', 'Custom_SophiaHouse', 'Custom_AndyHouse',
+  'Custom_SusanHouse', 'Custom_ClaireHouse', 'Custom_ScarlettHouse',
+  'Custom_HenchmanHouse', 'Custom_ShearwaterBridge', 'Custom_AuroraVineyard',
+  'Custom_FableReef', 'Custom_SpriteSpring'
+]);
+
 function parseCommunityCenterSave(xml) {
   const root = xml && xml.documentElement;
   if (!root) return null;
@@ -93,41 +108,89 @@ function parseCommunityCenterSave(xml) {
   return { flagsByBundleId, bundleDataByKey, bundleDataById, areasComplete, modsDetected: false };
 }
 
-function detectModdedBundles(ccSave) {
-  if (!ccSave || bundlesCatalog.length === 0) return false;
-  const ccVanillaBundles = bundlesCatalog.filter((b) => !CC_EXCLUDED_ROOMS.includes(b.room));
-  const saveKeys = Object.keys(ccSave.bundleDataByKey).filter(
+function getCcSaveBundleKeys(ccSave) {
+  if (!ccSave || !ccSave.bundleDataByKey) return [];
+  return Object.keys(ccSave.bundleDataByKey).filter(
     (k) => !CC_EXCLUDED_ROOMS.includes(ccSave.bundleDataByKey[k].room)
   );
-  if (saveKeys.length === 0) return false;
-  if (saveKeys.length !== ccVanillaBundles.length) return true;
+}
 
-  for (const bundle of ccVanillaBundles) {
+function matchesBundlesCatalog(ccSave, catalog) {
+  if (!ccSave || !ccSave.bundleDataByKey || !Array.isArray(catalog) || catalog.length === 0) {
+    return false;
+  }
+  const ccCatalogBundles = catalog.filter((b) => !CC_EXCLUDED_ROOMS.includes(b.room));
+  if (ccCatalogBundles.length === 0) return false;
+  const saveKeys = getCcSaveBundleKeys(ccSave);
+  if (saveKeys.length === 0 || saveKeys.length !== ccCatalogBundles.length) return false;
+
+  for (const bundle of ccCatalogBundles) {
     const saveDef = ccSave.bundleDataByKey[bundle.key];
-    if (!saveDef) return true;
+    if (!saveDef) return false;
 
-    if (bundle.goldCost !== null) {
+    if (bundle.goldCost !== null && bundle.goldCost !== undefined) {
       if (
         saveDef.ingredients.length !== 1 ||
         saveDef.ingredients[0].itemId !== '-1' ||
         saveDef.ingredients[0].quantity !== bundle.goldCost
       ) {
-        return true;
+        return false;
       }
       continue;
     }
 
-    if ((saveDef.minRequired ?? null) !== (bundle.minRequired ?? null)) return true;
-    if (saveDef.ingredients.length !== bundle.items.length) return true;
-    for (let i = 0; i < bundle.items.length; i += 1) {
+    if ((saveDef.minRequired ?? null) !== (bundle.minRequired ?? null)) return false;
+    const items = Array.isArray(bundle.items) ? bundle.items : [];
+    if (saveDef.ingredients.length !== items.length) return false;
+    for (let i = 0; i < items.length; i += 1) {
       const s = saveDef.ingredients[i];
-      const v = bundle.items[i];
-      if (s.itemId !== v.itemId || s.quantity !== v.quantity || s.minQuality !== v.minQuality) {
-        return true;
+      const v = items[i];
+      if (
+        s.itemId !== String(v.itemId) ||
+        s.quantity !== v.quantity ||
+        s.minQuality !== (v.minQuality ?? 0)
+      ) {
+        return false;
       }
     }
   }
-  return false;
+  return true;
+}
+
+function detectModdedBundles(ccSave) {
+  if (!ccSave || bundlesCatalog.length === 0) return false;
+  if (getCcSaveBundleKeys(ccSave).length === 0) return false;
+  return !matchesBundlesCatalog(ccSave, bundlesCatalog);
+}
+
+function resolveBundleVariantFromSave(
+  ccSave,
+  { vanilla = null, sve = null, sveHard = null, edition = 'vanilla' } = {}
+) {
+  const defaultVariant = edition === 'sve' ? 'sve' : 'vanilla';
+  if (!ccSave || getCcSaveBundleKeys(ccSave).length === 0) {
+    return { bundleVariant: defaultVariant, modsDetected: false };
+  }
+
+  const candidates = edition === 'sve'
+    ? [
+        ['sve-hard', sveHard],
+        ['sve', sve],
+        ['vanilla', vanilla]
+      ]
+    : [
+        ['vanilla', vanilla],
+        ['sve-hard', sveHard],
+        ['sve', sve]
+      ];
+
+  for (const [bundleVariant, catalog] of candidates) {
+    if (matchesBundlesCatalog(ccSave, catalog)) {
+      return { bundleVariant, modsDetected: false };
+    }
+  }
+
+  return { bundleVariant: 'custom', modsDetected: true };
 }
 
 function applyCommunityCenterFromSave() {
@@ -242,9 +305,108 @@ function parseFriendshipBookSave(xml) {
   });
 }
 
-function parseAvailableItemsSave(xml) {
+function hasSveItemInItemsNode(itemsNode) {
+  if (!itemsNode || !itemsNode.children) return false;
+  for (const item of itemsNode.children) {
+    if (item.tagName !== 'Item') continue;
+    if (getXmlXsiAttr(item, 'nil') === 'true') continue;
+    const itemId = getXmlDirectChild(item, 'itemId')?.textContent?.trim();
+    if (itemId && itemId.startsWith(SVE_ITEM_PREFIX)) return true;
+  }
+  return false;
+}
+
+function hasSveItemInObjectsNode(objectsNode) {
+  if (!objectsNode || !objectsNode.children) return false;
+  for (const entry of objectsNode.children) {
+    if (entry.tagName !== 'item') continue;
+    const obj = getXmlDirectChild(getXmlDirectChild(entry, 'value'), 'Object');
+    if (!obj || getXmlXsiAttr(obj, 'type') !== 'Chest') continue;
+    if (getXmlDirectChild(obj, 'playerChest')?.textContent?.trim() !== 'true') continue;
+    if (hasSveItemInItemsNode(getXmlDirectChild(obj, 'items'))) return true;
+  }
+  return false;
+}
+
+function hasSveItemInLocationTree(loc) {
+  const locName = getXmlDirectChild(loc, 'name')?.textContent?.trim();
+  if (getXmlXsiAttr(loc, 'type') === 'FarmHouse' || locName === 'FarmHouse') {
+    const fridgeNode = getXmlDirectChild(loc, 'fridge');
+    if (hasSveItemInItemsNode(getXmlDirectChild(fridgeNode, 'items'))) return true;
+  }
+  if (hasSveItemInObjectsNode(getXmlDirectChild(loc, 'objects'))) return true;
+
+  const buildingsNode = getXmlDirectChild(loc, 'buildings');
+  if (buildingsNode && buildingsNode.children) {
+    for (const building of buildingsNode.children) {
+      if (building.tagName !== 'Building') continue;
+      const indoors = getXmlDirectChild(building, 'indoors');
+      if (indoors && hasSveItemInLocationTree(indoors)) return true;
+    }
+  }
+  return false;
+}
+
+// recorrido directo con getXmlDirectChild (sin querySelectorAll('*')) para mantener rendimiento en XML grandes
+function detectSveFromSave(xml, availableItems = null) {
+  const root = xml && xml.documentElement;
+  if (!root) return false;
+
+  if (
+    Array.isArray(availableItems) &&
+    availableItems.some((entry) => typeof entry?.itemId === 'string' && entry.itemId.startsWith(SVE_ITEM_PREFIX))
+  ) {
+    return true;
+  }
+
+  const playerNode = getXmlDirectChild(root, 'player');
+  const friendshipNode = getXmlDirectChild(playerNode, 'friendshipData');
+  if (friendshipNode && friendshipNode.children) {
+    for (const item of friendshipNode.children) {
+      if (item.tagName !== 'item') continue;
+      const key = getXmlDirectChild(getXmlDirectChild(item, 'key'), 'string')?.textContent?.trim();
+      if (key && SVE_SOCIAL_NPC_KEYS_SET.has(key)) return true;
+    }
+  }
+
+  const locationsNode = getXmlDirectChild(root, 'locations');
+  if (locationsNode && locationsNode.children) {
+    for (const loc of locationsNode.children) {
+      if (loc.tagName !== 'GameLocation') continue;
+      const locName = getXmlDirectChild(loc, 'name')?.textContent?.trim();
+      if (locName && SVE_LOCATION_NAMES_SET.has(locName)) return true;
+    }
+  }
+
+  const bundleDataNode = getXmlDirectChild(root, 'bundleData');
+  if (bundleDataNode && bundleDataNode.children) {
+    for (const item of bundleDataNode.children) {
+      if (item.tagName !== 'item') continue;
+      const value = getXmlDirectChild(getXmlDirectChild(item, 'value'), 'string')?.textContent;
+      if (value && value.includes(SVE_ITEM_PREFIX)) return true;
+    }
+  }
+
+  if (locationsNode && locationsNode.children) {
+    for (const loc of locationsNode.children) {
+      if (loc.tagName !== 'GameLocation') continue;
+      if (hasSveItemInLocationTree(loc)) return true;
+    }
+  }
+
+  return false;
+}
+
+function parseAvailableItemsSave(xml, options = {}) {
+  const { allowSve = false } = options || {};
   const root = xml && xml.documentElement;
   if (!root) return [];
+
+  const isAllowedItemId = (itemId) => {
+    if (!itemId) return false;
+    if (!itemId.includes('.')) return true;
+    return Boolean(allowSve) && itemId.startsWith(SVE_ITEM_PREFIX);
+  };
 
   const aggregated = new Map();
   const collectFromItemsNode = (itemsNode) => {
@@ -256,8 +418,8 @@ function parseAvailableItemsSave(xml) {
       // vinos, mermeladas y flores vienen como ColoredObject; el resto como Object (descarta herramientas/muebles)
       if (xsiType !== 'Object' && xsiType !== 'ColoredObject') return;
       const itemId = getXmlDirectChild(item, 'itemId')?.textContent?.trim();
-      // los ítems de mods llevan prefijo con punto (ej. Author.Mod_Item)
-      if (!itemId || itemId.includes('.')) return;
+      // los ítems de mods llevan prefijo con punto (ej. Author.Mod_Item); SVE solo se conserva si allowSve está activo
+      if (!isAllowedItemId(itemId)) return;
       const rawStack = parseXmlNumber(getXmlDirectChild(item, 'stack')?.textContent);
       const stack = Number.isFinite(rawStack) && rawStack >= 1 ? Math.floor(rawStack) : 1;
       const rawQuality = parseXmlNumber(getXmlDirectChild(item, 'quality')?.textContent);
@@ -275,7 +437,7 @@ function parseAvailableItemsSave(xml) {
   // solo cofres del jugador (playerChest=true), no cofres del mapa o minas
   xml.querySelectorAll('Object').forEach((obj) => {
     if (getXmlXsiAttr(obj, 'type') !== 'Chest') return;
-    if (getXmlDirectChild(obj, 'playerChest')?.textContent !== 'true') return;
+    if (getXmlDirectChild(obj, 'playerChest')?.textContent?.trim() !== 'true') return;
     collectFromItemsNode(getXmlDirectChild(obj, 'items'));
   });
 
