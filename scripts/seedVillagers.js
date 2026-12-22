@@ -1,9 +1,11 @@
 import 'dotenv/config';
-import fs from 'node:fs/promises';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
 import Villager from '../models/Villager.js';
+import { SVE_SOCIAL_NPC_KEYS, loadSveContext, parseJsonc, resolveSveI18n } from './sveParser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -13,13 +15,119 @@ const OBJECT_NAME_TOKEN = /^\[LocalizedText Strings\\Objects:(.+)\]$/;
 const NPC_NAME_TOKEN = /^\[LocalizedText Strings\\NPCNames:(.+)\]$/;
 
 async function readJson(fileName) {
-  const raw = await fs.readFile(path.join(DATA_DIR, fileName), 'utf8');
+  const raw = await fsp.readFile(path.join(DATA_DIR, fileName), 'utf8');
   return JSON.parse(raw.replace(/^\uFEFF/, '')); // por si el json trae BOM al inicio
 }
 
 function localizedObjectName(obj, esStrings) {
   const key = OBJECT_NAME_TOKEN.exec(obj.DisplayName ?? '')?.[1];
   return { en: obj.Name, es: (key && esStrings[key]) || obj.Name };
+}
+
+function localizedSveObjectName(obj, i18nEs, i18nEn) {
+  const resolved = resolveSveI18n(obj.DisplayName ?? obj.Name, i18nEs, i18nEn);
+  return {
+    en: resolved.en || obj.Name,
+    es: resolved.es || resolved.en || obj.Name,
+  };
+}
+
+function cleanItemId(token) {
+  return String(token ?? '').replace(/^\(O\)/, '').trim();
+}
+
+const TASTE_FIELD_MAP = {
+  1: 'love',
+  3: 'like',
+  5: 'dislike',
+  7: 'hate',
+  9: 'neutral',
+};
+
+function loadSveNpcDocs(cpDir) {
+  const npcDir = path.join(cpDir, 'code', 'NPCs');
+  if (!fs.existsSync(npcDir)) return [];
+  const files = fs.readdirSync(npcDir).filter((f) => f.endsWith('.json')).sort();
+  return files.map((file) => ({
+    file,
+    doc: parseJsonc(fs.readFileSync(path.join(npcDir, file), 'utf8')),
+  }));
+}
+
+function collectSveNpcData(npcDocs) {
+  const characters = {};
+  const tastes = {};
+  const textOpsByNpc = new Map();
+  const romancedOverrides = new Map();
+
+  const ensureBucket = (npcKey) => {
+    if (!textOpsByNpc.has(npcKey)) {
+      textOpsByNpc.set(npcKey, { love: [], like: [], dislike: [], hate: [], neutral: [] });
+    }
+    return textOpsByNpc.get(npcKey);
+  };
+
+  for (const entry of npcDocs || []) {
+    const doc = entry?.doc ?? entry;
+    for (const ch of doc?.Changes || []) {
+      if (ch?.Action !== 'EditData') continue;
+      const target = String(ch.Target || '').toLowerCase();
+
+      if (target === 'data/characters') {
+        if (Array.isArray(ch.TargetField) && ch.TargetField.length === 1 && ch.Entries && !ch.When) {
+          const npcKey = ch.TargetField[0];
+          if (typeof ch.Entries.CanBeRomanced === 'boolean') {
+            romancedOverrides.set(npcKey, ch.Entries.CanBeRomanced);
+          }
+        } else if (ch.Entries && typeof ch.Entries === 'object') {
+          for (const [npcKey, charData] of Object.entries(ch.Entries)) {
+            characters[npcKey] = charData;
+          }
+        }
+      }
+
+      if (target === 'data/npcgifttastes') {
+        if (ch.Entries && typeof ch.Entries === 'object') {
+          for (const [npcKey, tasteString] of Object.entries(ch.Entries)) {
+            // conserva entradas condicionales unicas de NPCs SVE (ej. Lance tras evento 6951319), sin pisar vanilla (ej. Shane)
+            if (ch.When?.HasSeenEvent && (!SVE_SOCIAL_NPC_KEYS.includes(npcKey) || Object.hasOwn(tastes, npcKey))) continue;
+            tastes[npcKey] = tasteString;
+          }
+        }
+        for (const op of ch.TextOperations || []) {
+          if (op?.Operation !== 'Append' || !Array.isArray(op.Target) || op.Target[0] !== 'Fields') continue;
+          const npcKey = op.Target[1];
+          const level = TASTE_FIELD_MAP[String(op.Target[2])];
+          if (!npcKey || !level) continue;
+          const delimiter = op.Delimiter || ' ';
+          const ids = String(op.Value || '')
+            .split(delimiter)
+            .map((id) => id.trim())
+            .filter(Boolean);
+          ensureBucket(npcKey)[level].push(...ids);
+        }
+      }
+    }
+  }
+
+  return { characters, tastes, textOpsByNpc, romancedOverrides };
+}
+
+function resolveGiftObject(token, sveCtx, vanillaData) {
+  const cleaned = cleanItemId(token);
+  if (sveCtx?.objects && Object.hasOwn(sveCtx.objects, cleaned)) {
+    return {
+      itemId: cleaned,
+      name: localizedSveObjectName(sveCtx.objects[cleaned], sveCtx.i18nEs, sveCtx.i18nEn),
+    };
+  }
+  if (vanillaData?.objects && Object.hasOwn(vanillaData.objects, cleaned)) {
+    return {
+      itemId: cleaned,
+      name: localizedObjectName(vanillaData.objects[cleaned], vanillaData.objectsEs),
+    };
+  }
+  return null;
 }
 
 // NPCGiftTastes.json trae 5 pares dialogo/IDs separados por "/": indices 1, 3, 5, 7 y 9 son las listas
@@ -68,6 +176,7 @@ export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn
 
     docs.push({
       key,
+      source: 'vanilla',
       name: { en: namesEn[nameKey] ?? key, es: namesEs[nameKey] ?? namesEn[nameKey] ?? key },
       // Characters.json trae BirthSeason capitalizado ("Fall", "Spring") y SEASONS va en minusculas
       birthday: { season: String(character.BirthSeason).toLowerCase(), day: character.BirthDay },
@@ -82,8 +191,122 @@ export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn
   return { docs, problems };
 }
 
+export function buildSveVillagers(sveCtx, vanillaData, npcDocs) {
+  const docs = [];
+  const problems = [];
+  const resolvedNpcDocs = npcDocs ?? (sveCtx?.cpDir ? loadSveNpcDocs(sveCtx.cpDir) : []);
+  const { characters, tastes, textOpsByNpc } = collectSveNpcData(resolvedNpcDocs);
+
+  const vanillaUniversalLoves = (vanillaData?.tastes?.Universal_Love ?? '').split(' ').filter(Boolean);
+  const sveUniversalLoves = sveCtx?.universalGiftTastes?.Universal_Love ?? [];
+  const combinedUniversalLoves = [...new Set([...vanillaUniversalLoves, ...sveUniversalLoves])];
+
+  for (const key of SVE_SOCIAL_NPC_KEYS) {
+    const character = characters[key];
+    const tasteString = tastes[key];
+    if (!character || !tasteString) {
+      problems.push(`Aldeano SVE ${key}: falta en Data/Characters o Data/NPCGiftTastes de code/NPCs/`);
+      continue;
+    }
+
+    const base = parseTastes(String(tasteString));
+    const ops = textOpsByNpc.get(key) ?? { love: [], like: [], dislike: [], hate: [], neutral: [] };
+    const love = [...base.love, ...ops.love];
+    const otherLevels = new Set(
+      [
+        ...base.like, ...base.neutral, ...base.dislike, ...base.hate,
+        ...ops.like, ...ops.neutral, ...ops.dislike, ...ops.hate,
+      ].map(cleanItemId)
+    );
+
+    const universalForThisVillager = combinedUniversalLoves.filter((id) => !otherLevels.has(cleanItemId(id)));
+    const skipped = combinedUniversalLoves.filter((id) => otherLevels.has(cleanItemId(id)));
+    if (skipped.length > 0) {
+      problems.push(`${key}: no se copian los amores universales ${skipped.join(', ')} (los tiene en otro nivel)`);
+    }
+
+    const loves = [];
+    const seenLoveIds = new Set();
+    const loveTags = [];
+    const seenTags = new Set();
+    for (const token of [...love, ...universalForThisVillager]) {
+      const resolved = resolveGiftObject(token, sveCtx, vanillaData);
+      if (resolved) {
+        if (!seenLoveIds.has(resolved.itemId)) {
+          seenLoveIds.add(resolved.itemId);
+          loves.push(resolved);
+        }
+      } else {
+        const cleaned = cleanItemId(token);
+        if (cleaned && !seenTags.has(cleaned)) {
+          seenTags.add(cleaned);
+          loveTags.push(cleaned);
+        }
+      }
+    }
+
+    const name = resolveSveI18n(character.DisplayName ?? key, sveCtx.i18nEs, sveCtx.i18nEn);
+    const hasBirthday = Boolean(character.BirthSeason) && Number.isInteger(character.BirthDay);
+
+    docs.push({
+      key,
+      source: 'sve',
+      name: { en: name.en || key, es: name.es || name.en || key },
+      birthday: hasBirthday ? { season: String(character.BirthSeason).toLowerCase(), day: character.BirthDay } : null,
+      socialTab: character.SocialTab,
+      canBeRomanced: Boolean(character.CanBeRomanced),
+      homeRegion: character.HomeRegion ?? null,
+      loves,
+      loveTags,
+    });
+  }
+
+  return { docs, problems };
+}
+
+export function buildSveVanillaOverrides(sveCtx, vanillaData, npcDocs) {
+  const overrides = {};
+  const resolvedNpcDocs = npcDocs ?? (sveCtx?.cpDir ? loadSveNpcDocs(sveCtx.cpDir) : []);
+  const { textOpsByNpc, romancedOverrides } = collectSveNpcData(resolvedNpcDocs);
+  const sveUniversalLoves = sveCtx?.universalGiftTastes?.Universal_Love ?? [];
+
+  for (const [key, tasteString] of Object.entries(vanillaData?.tastes || {})) {
+    if (key.startsWith('Universal_')) continue;
+
+    const base = parseTastes(String(tasteString));
+    const ops = textOpsByNpc.get(key) ?? { love: [], like: [], dislike: [], hate: [], neutral: [] };
+    const vanillaLoveIds = new Set(base.love.map(cleanItemId));
+    const otherLevels = new Set(
+      [
+        ...base.like, ...base.neutral, ...base.dislike, ...base.hate,
+        ...ops.like, ...ops.neutral, ...ops.dislike, ...ops.hate,
+      ].map(cleanItemId)
+    );
+
+    const universalForThisVillager = sveUniversalLoves.filter((id) => !otherLevels.has(cleanItemId(id)));
+    const extraLoves = [];
+    const seenExtraIds = new Set();
+
+    for (const token of [...ops.love, ...universalForThisVillager]) {
+      const resolved = resolveGiftObject(token, sveCtx, vanillaData);
+      if (!resolved) continue;
+      if (vanillaLoveIds.has(resolved.itemId) || seenExtraIds.has(resolved.itemId)) continue;
+      seenExtraIds.add(resolved.itemId);
+      extraLoves.push(resolved);
+    }
+
+    overrides[key] = {
+      canBeRomanced: romancedOverrides.has(key) ? romancedOverrides.get(key) : null,
+      extraLoves,
+    };
+  }
+
+  return overrides;
+}
+
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
+  const sveMode = process.argv.includes('--sve');
 
   const [characters, tastes, objects, objectsEs, namesEn, namesEs] = await Promise.all([
     readJson('Characters.json'),
@@ -93,10 +316,23 @@ async function main() {
     readJson('NPCNames.json'),
     readJson('NPCNames.es-ES.json'),
   ]);
+  const vanillaData = { characters, tastes, objects, objectsEs, namesEn, namesEs };
 
-  const { docs, problems } = buildVillagers({ characters, tastes, objects, objectsEs, namesEn, namesEs });
+  let docs;
+  let problems;
+  let overrides = null;
+
+  if (sveMode) {
+    const sveCtx = await loadSveContext();
+    const npcDocs = loadSveNpcDocs(sveCtx.cpDir);
+    ({ docs, problems } = buildSveVillagers(sveCtx, vanillaData, npcDocs));
+    overrides = buildSveVanillaOverrides(sveCtx, vanillaData, npcDocs);
+  } else {
+    ({ docs, problems } = buildVillagers(vanillaData));
+  }
+
   problems.forEach((p) => console.warn(`Aviso: ${p}`));
-  console.log(`Aldeanos construidos: ${docs.length}`);
+  console.log(`Aldeanos ${sveMode ? 'SVE ' : ''}construidos: ${docs.length}`);
 
   let invalidCount = 0;
   for (const doc of docs) {
@@ -113,6 +349,12 @@ async function main() {
   console.log(`Regalos distintos entre todos los aldeanos: ${distinctItems.size}`);
   const withTags = docs.filter((d) => d.loveTags.length > 0).map((d) => `${d.key} (${d.loveTags.join(', ')})`);
   console.log(`Aldeanos con etiquetas aparte: ${withTags.join('; ')}`);
+  if (sveMode && overrides) {
+    const overrideKeys = Object.keys(overrides);
+    const totalExtra = overrideKeys.reduce((n, k) => n + overrides[k].extraLoves.length, 0);
+    const romanced = overrideKeys.filter((k) => overrides[k].canBeRomanced === true);
+    console.log(`Overrides vanilla: ${overrideKeys.length} aldeanos, ${totalExtra} regalos extra, casables nuevos: ${romanced.join(', ') || 'ninguno'}`);
+  }
 
   if (dryRun) {
     console.log('Dry run: no se escribio nada en la base de datos.');
@@ -125,23 +367,48 @@ async function main() {
   if (!uri) throw new Error('Falta MONGODB_URI en el archivo .env');
 
   const validKeys = docs.map((d) => d.key);
-  const ops = docs.map((doc) => ({
-    replaceOne: {
-      filter: { key: doc.key },
-      replacement: doc,
-      upsert: true,
-    },
-  }));
 
   await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
     // actualizacion atomica por lote para evitar dejar la coleccion vacia en produccion
-    const bulkResult = await Villager.bulkWrite(ops, { ordered: false });
-    const deleteResult = await Villager.deleteMany({ key: { $nin: validKeys } });
-    console.log(
-      `Sincronizados ${docs.length} aldeanos en "${Villager.collection.name}" ` +
-        `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, eliminados: ${deleteResult.deletedCount ?? 0}).`
-    );
+    if (sveMode) {
+      const ops = [
+        ...docs.map((doc) => ({
+          replaceOne: {
+            filter: { key: doc.key },
+            replacement: doc,
+            upsert: true,
+          },
+        })),
+        ...Object.entries(overrides || {}).map(([key, sveOverrides]) => ({
+          updateOne: {
+            filter: { key, source: { $ne: 'sve' } },
+            update: { $set: { sveOverrides } },
+          },
+        })),
+      ];
+      const bulkResult = await Villager.bulkWrite(ops, { ordered: false });
+      const deleteResult = await Villager.deleteMany({ source: 'sve', key: { $nin: validKeys } });
+      console.log(
+        `Sincronizados ${docs.length} aldeanos SVE y ${Object.keys(overrides || {}).length} overrides vanilla en "${Villager.collection.name}" ` +
+          `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, eliminados: ${deleteResult.deletedCount ?? 0}).`
+      );
+    } else {
+      // $set sin sveOverrides preserva los overrides SVE ya guardados en Atlas
+      const ops = docs.map((doc) => ({
+        updateOne: {
+          filter: { key: doc.key },
+          update: { $set: doc },
+          upsert: true,
+        },
+      }));
+      const bulkResult = await Villager.bulkWrite(ops, { ordered: false });
+      const deleteResult = await Villager.deleteMany({ source: { $ne: 'sve' }, key: { $nin: validKeys } });
+      console.log(
+        `Sincronizados ${docs.length} aldeanos en "${Villager.collection.name}" ` +
+          `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, eliminados: ${deleteResult.deletedCount ?? 0}).`
+      );
+    }
   } finally {
     await mongoose.disconnect();
   }
