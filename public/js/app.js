@@ -199,6 +199,7 @@ saveFileInput.addEventListener('change', (e) => {
       const ccSave = parseCommunityCenterSave(xml);
       let detectedBundleVariant = detectedEdition;
       let resolvedModsDetected = false;
+      let hasRequiredRefs = true;
 
       if (ccSave && getCcSaveBundleKeys(ccSave).length > 0) {
         const bundlePromises = [fetchBundlesRaw('vanilla')];
@@ -212,18 +213,25 @@ saveFileInput.addEventListener('change', (e) => {
         const sveRef = isSve && bundleResults[1]?.status === 'fulfilled' ? bundleResults[1].value : null;
         const sveHardRef = isSve && bundleResults[2]?.status === 'fulfilled' ? bundleResults[2].value : null;
 
-        const resolved = resolveBundleVariantFromSave(ccSave, {
-          vanilla: vanillaRef,
-          sve: sveRef,
-          sveHard: sveHardRef,
-          edition: detectedEdition
-        });
-        detectedBundleVariant = resolved.bundleVariant;
-        resolvedModsDetected = Boolean(resolved.modsDetected);
+        hasRequiredRefs = isSve ? Boolean(vanillaRef && sveRef && sveHardRef) : Boolean(vanillaRef);
+        if (hasRequiredRefs) {
+          const resolved = resolveBundleVariantFromSave(ccSave, {
+            vanilla: vanillaRef,
+            sve: sveRef,
+            sveHard: sveHardRef,
+            edition: detectedEdition
+          });
+          detectedBundleVariant = resolved.bundleVariant;
+          resolvedModsDetected = Boolean(resolved.modsDetected);
+        }
       }
 
       const loadRes = await loadEditionCatalogs(detectedEdition, detectedBundleVariant);
-      if (sessionAtStart !== farmSessionVersion || loadRes?.stale) return;
+      if (sessionAtStart !== farmSessionVersion) return;
+      if (loadRes?.stale) {
+        e.target.value = '';
+        return;
+      }
       handleEditionCatalogLoadFailures(loadRes);
       catalogsLoaded = true;
 
@@ -274,7 +282,7 @@ saveFileInput.addEventListener('change', (e) => {
       state.friendship = friendshipNode ? Object.fromEntries(friendshipEntries) : null;
       state.communityCenter = ccSave;
       applyCommunityCenterFromSave();
-      if (state.communityCenter && loadRes?.bundlesRes?.value === false) {
+      if (state.communityCenter && (!hasRequiredRefs || loadRes?.bundlesRes?.value === false)) {
         state.communityCenter.modsDetected = resolvedModsDetected;
       }
       const savedSkills = parsePlayerSkillsSave(xml);
