@@ -7,7 +7,7 @@ Instituto Tecnológico de Tepic
 |---|---|
 | Lilith Moreno Haro | [@lelehyeok](https://github.com/lelehyeok) |
 | Valeria Cervantes Pérez | [@vlcrvnts](https://github.com/vlcrvnts) |
-| Dessiré Saucedo Dóminguez | [@dsaucedod](https://github.com/dsaucedod) |
+| Dessiré Saucedo Domínguez | [@dsaucedod](https://github.com/dsaucedod) |
 
 - **Sitio en producción:** https://junimo-stats.vercel.app
 - **Video demo:** `[PENDIENTE: enlace al video demo]`
@@ -16,16 +16,15 @@ Instituto Tecnológico de Tepic
 
 ## 1. Descripción
 
-**JunimoStats** es una aplicación web para jugadores de **Stardew Valley (v1.6)** que ayuda a tomar mejores decisiones en la granja. Funciona tanto en modo libre como cargando una partida guardada real para analizar cultivos rentables, regalos para aldeanos y avance del Centro Cívico en un solo lugar.
+**JunimoStats** es una aplicación web bilingüe (**Español / Inglés**) para jugadores de **Stardew Valley (v1.6)** que ayuda a tomar mejores decisiones en la granja. Detecta automáticamente el idioma del navegador y permite cambiar entre **ES/EN** en cualquier momento desde la barra superior sin recargar ni perder tu progreso. Funciona tanto en modo libre como cargando una partida guardada real para analizar cultivos rentables, regalos para aldeanos y avance del Centro Cívico en un solo lugar.
 
-Cuenta con cuatro módulos:
+Cuenta con cinco módulos:
 
 - **Resumen:** vista rápida con el mejor cultivo del día, próximo cumpleaños, avance del Centro Cívico, gráfica de rentabilidad y alertas de la estación.
-- **Economía y Cultivos:** compara ganancias por estación según procesamiento (crudo, barril o conservas), fertilizantes, profesiones, cultivos multi-estación y fondos disponibles.
+- **Economía y Cultivos:** compara ganancias por estación según procesamiento (crudo, barril o conservas), fertilizantes (incluyendo calidad 1.6), profesiones, cultivos multi-estación y fondos disponibles.
 - **Relaciones:** buscador inverso de regalos (qué aldeanos aman lo que tienes en tus cofres), red de gustos compartidos, avisos de cumpleaños y calculadora de corazones.
-- **Centro Cívico:** progreso por recompensa desbloqueable, filtros por estación o pendientes, aviso de ítems que ya tienes en cofres, árbol de dependencias y el lote secreto del Cine al llegar al 100 %.
-
-![Captura de la pestaña Resumen](docs/img/resumen.png)
+- **Centro Cívico:** progreso por recompensa desbloqueable, filtros por lote, estación o pendientes, aviso de ítems que ya tienes en cofres, árbol de dependencias y el lote secreto del Cine al llegar al 100 %.
+- **Acerca de:** resumen del proyecto, tecnologías utilizadas y créditos del equipo de desarrollo.
 
 ---
 
@@ -33,14 +32,14 @@ Cuenta con cuatro módulos:
 
 ```mermaid
 flowchart LR
-    XML[Partida XML<br/>solo en el navegador] --> UI[Interfaz web<br/>HTML + CSS + JS]
+    XML[Partida XML<br/>solo en el navegador] --> UI[Interfaz web ES/EN<br/>HTML + CSS + JS]
     UI -- "fetch / JSON" --> API[Servidor Express<br/>Node.js + Mongoose]
     API --> DB[(MongoDB Atlas)]
 ```
 
-- **Frontend (`public/`):** HTML, CSS y JavaScript puro, sin frameworks. La partida guardada se lee directamente en el navegador y **el archivo XML nunca se sube al servidor**.
-- **Backend (`server.js`):** Node.js (ES Modules), Express y Mongoose conectados a **MongoDB Atlas** (`junimostats`).
-- **Despliegue:** alojado en **Vercel**.
+- **Frontend (`public/`):** HTML, CSS y JavaScript puro, sin frameworks ni bundler. Incluye motor de internacionalización (`idiomas.js`), lectura local de partidas con `DOMParser` (el archivo XML nunca se sube al servidor) y sincronización segura de progreso con `keepalive` al cerrar pestaña.
+- **Backend (`server.js`):** Node.js (ES Modules), Express y Mongoose conectados a **MongoDB Atlas** (`junimostats`), con validaciones estrictas de esquema y caché CDN solo en respuestas `2xx`/`304` de catálogos.
+- **Despliegue y seguridad:** alojado en **Vercel** con cabeceras de seguridad y CSP estricto en `vercel.json` y `server.js`, analítica de visitas con **Vercel Web Analytics** (`/_vercel/insights/script.js`) y regla de **rate limiting** en Vercel Firewall para `POST /api/farms`.
 
 ---
 
@@ -61,7 +60,7 @@ erDiagram
 **Decisiones principales**
 
 - **Catálogos y estado separados:** `crops` (50), `villagers` (34) y `bundles` (31) son catálogos oficiales de solo lectura; `farms` guarda el progreso de cada partida.
-- **Documentos autocontenidos:** cada colección guarda sus nombres en inglés y español y los subdocumentos que necesita la interfaz, usando las claves propias del juego.
+- **Documentos autocontenidos bilingües:** cada catálogo guarda sus nombres y notas en inglés y español (`{ en, es }`, `noteEn`, `depsEn`) usando las claves propias del juego.
 - **Sin datos calculados ni XML:** los cálculos (ganancias, corazones, cumpleaños) se hacen en el navegador; en la base de datos solo se guarda el estado esencial de la granja.
 
 ---
@@ -70,14 +69,15 @@ erDiagram
 
 ```text
 JunimoStats/
-├── server.js          # Servidor Express y conexión a MongoDB Atlas
+├── server.js          # Servidor Express, cabeceras de seguridad y conexión a MongoDB Atlas
+├── vercel.json        # Cabeceras HTTP de seguridad y Content-Security-Policy en Vercel
 ├── models/            # Modelos de Mongoose (Crop, Villager, Bundle, Farm)
 ├── controllers/       # Lógica de las consultas y validaciones de la API
 ├── routes/            # Rutas montadas bajo /api
-├── scripts/           # Scripts de carga de catálogos (seeds) y textos del Centro Cívico
+├── scripts/           # Scripts atómicos de carga de catálogos (seeds) y textos editoriales ES/EN
 ├── data/              # (No incluida en git) Archivos .json del juego para los seeds
 ├── public/            # Interfaz web (index.html, estilos, imágenes y JS modular)
-│   └── js/            # Módulos del frontend: estado, lectorPartida, apiGranjas, economia, relaciones, centroCivico y app
+│   └── js/            # idiomas, estado, lectorPartida, apiGranjas, economia, relaciones, centroCivico y app
 ├── .env.example       # Plantilla de variables de entorno
 └── LICENSE            # Licencia ISC
 ```
@@ -86,17 +86,14 @@ JunimoStats/
 
 ## 5. Importar una partida
 
-En Windows, las partidas de Stardew Valley se encuentran en:
+La aplicación incluye una guía interactiva en el botón **¿Dónde está mi partida?** con rutas por sistema operativo:
 
-```text
-%appdata%\StardewValley\Saves
-```
+- **Windows:** `%appdata%\StardewValley\Saves`
+- **Mac / Linux:** `~/.config/StardewValley/Saves`
+- **Android:** `Android/data/com.chucklefish.stardewvalley/files/Saves` *(con un explorador compatible con almacenamiento de apps o copiando la carpeta al almacenamiento interno)*
+- **iOS:** aplicación **Archivos** → **En mi iPhone / iPad** → **Stardew Valley**
 
-Dentro de la carpeta de tu granja elige el archivo principal sin extensión (no `SaveGameInfo`). La app extrae tus datos en el navegador, guarda el resumen en la nube para retomarlo después y permite volver al modo libre con **Quitar partida**.
-
-![Captura de la pestaña Economía](docs/img/economia.png)
-![Captura de la pestaña Relaciones](docs/img/relaciones.png)
-![Captura de la pestaña Centro Cívico](docs/img/centro-civico.png)
+Dentro de la carpeta de tu granja (por ejemplo `Granja_123456789`) elige el archivo principal que se llama igual que la carpeta, sin extensión (no `SaveGameInfo`). La app extrae tus datos en el navegador, guarda el resumen en la nube para retomarlo después y permite volver al modo libre con **Quitar partida**.
 
 ---
 
@@ -111,7 +108,7 @@ Dentro de la carpeta de tu granja elige el archivo principal sin extensión (no 
    npm install
    ```
 2. Copiar `.env.example` a `.env` y colocar tu cadena de conexión en `MONGODB_URI` (opcionalmente `PORT=3000`).
-3. *(Opcional, solo para poblar catálogos desde cero)* Desempaquetar los `.json` del juego con **StardewXnbHack** y colocar en `data/` los archivos necesarios (`Crops`, `Objects`, `Objects.es-ES`, `Shops`, `Characters`, `NPCGiftTastes`, `NPCNames`, `NPCNames.es-ES`, `Bundles`, `Bundles.es-ES`, `BigCraftables`, `BigCraftables.es-ES` y `Fish`). Esa carpeta se ignora en git para no redistribuir archivos del juego. Luego validar con `--dry-run` y cargar:
+3. *(Opcional, solo para poblar o actualizar catálogos)* Desempaquetar los `.json` del juego con **StardewXnbHack** y colocar en `data/` los archivos necesarios (`Crops`, `Objects`, `Objects.es-ES`, `Shops`, `Characters`, `NPCGiftTastes`, `NPCNames`, `NPCNames.es-ES`, `Bundles`, `Bundles.es-ES`, `BigCraftables`, `BigCraftables.es-ES` y `Fish`). Esa carpeta se ignora en git para no redistribuir archivos del juego. Los tres scripts usan `bulkWrite` atómico (`replaceOne` + `upsert`) para no vaciar colecciones activas. Validar primero con `--dry-run` y luego ejecutar:
    ```bash
    node scripts/seedCrops.js --dry-run
    node scripts/seedVillagers.js --dry-run
@@ -121,7 +118,6 @@ Dentro de la carpeta de tu granja elige el archivo principal sin extensión (no 
    node scripts/seedVillagers.js
    node scripts/seedBundles.js
    ```
-   *(Propuesta opcional: estos comandos podrían añadirse como scripts en `package.json` más adelante.)*
 4. Iniciar en local con `npm run dev` (o `npm start`) y abrir http://localhost:3000.
 
 **Despliegue en Vercel:** conectar el repositorio, agregar la variable `MONGODB_URI` en la configuración del proyecto y habilitar el acceso de red en MongoDB Atlas.
@@ -132,7 +128,7 @@ Dentro de la carpeta de tu granja elige el archivo principal sin extensión (no 
 
 | Ruta | Método | Parámetros | Descripción |
 |---|---|---|---|
-| `/api/health` | `GET` | — | Estado del servidor y la conexión a MongoDB |
+| `/api/health` | `GET` | — | Estado del servidor y MongoDB (`200` conectado, `503` desconectado) |
 | `/api/crops` | `GET` | `?season=` (opcional) | Lista de cultivos (`/:seedId` para uno) |
 | `/api/villagers` | `GET` | `?season=`, `?loves=` (opcionales) | Lista de aldeanos (`/:key` para uno) |
 | `/api/bundles` | `GET` | `?room=` (opcional) | Lista de lotes del Centro Cívico (`/:bundleId` para uno) |
@@ -147,9 +143,10 @@ El proyecto soporta únicamente **contenido oficial (vanilla) de Stardew Valley 
 
 ---
 
-## 9. Pendientes
+## 9. Mejoras futuras
 
-`[PENDIENTE]`
+- Enlace al video demo del proyecto.
+- Soporte opcional para comparar varias granjas guardadas desde una misma sesión.
 
 ---
 

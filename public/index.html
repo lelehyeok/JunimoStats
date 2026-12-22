@@ -4,6 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>JunimoStats | Analítica de Stardew Valley</title>
+  <meta name="description" content="JunimoStats: analítica y apoyo a decisiones para Stardew Valley 1.6. Calcula rentabilidad de cultivos, encuentra regalos para aldeanos y sigue tu Centro Cívico importando tu partida sin subir el XML al servidor.">
+  <meta name="theme-color" content="#8b4513">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="JunimoStats | Analítica de Stardew Valley 1.6">
+  <meta property="og:description" content="Optimiza cultivos, gestiona regalos y sigue el Centro Cívico en Stardew Valley 1.6 importando tu partida directamente en el navegador (ES/EN).">
+  <meta property="og:url" content="https://junimo-stats.vercel.app/">
+  <meta property="og:image" content="https://junimo-stats.vercel.app/assets/img/Junimo.gif">
+  <meta property="og:locale" content="es_MX">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" type="image/gif" href="assets/img/Junimo.gif">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,27 +29,27 @@
     <header class="top-tabs-bar">
       <div class="tab-nav" role="tablist" aria-label="Navegación principal" data-i18n-aria="tabs.navAria">
         <button type="button" class="stardew-tab active" id="tab-resumen" role="tab" aria-selected="true" aria-controls="view-resumen" tabindex="0" data-tab="resumen" title="Resumen" data-i18n-title="tabs.resumen">
-          <img class="pixel-icon" src="assets/img/Backpack.png" alt="">
+          <img class="pixel-icon" src="assets/img/Backpack.png" alt="" width="20" height="20">
           <span class="tab-label" data-i18n="tabs.resumen">Resumen</span>
         </button>
 
         <button type="button" class="stardew-tab" id="tab-economia" role="tab" aria-selected="false" aria-controls="view-economia" tabindex="-1" data-tab="economia" title="Economía" data-i18n-title="tabs.economia">
-          <img class="pixel-icon" src="assets/img/Gold.png" alt="">
+          <img class="pixel-icon" src="assets/img/Gold.png" alt="" width="20" height="20">
           <span class="tab-label" data-i18n="tabs.economia">Economía</span>
         </button>
 
         <button type="button" class="stardew-tab" id="tab-relaciones" role="tab" aria-selected="false" aria-controls="view-relaciones" tabindex="-1" data-tab="relaciones" title="Relaciones" data-i18n-title="tabs.relaciones">
-          <img class="pixel-icon" src="assets/img/HeartIconLarge.png" alt="">
+          <img class="pixel-icon" src="assets/img/HeartIconLarge.png" alt="" width="20" height="20">
           <span class="tab-label" data-i18n="tabs.relaciones">Relaciones</span>
         </button>
 
         <button type="button" class="stardew-tab" id="tab-centro-civico" role="tab" aria-selected="false" aria-controls="view-centro-civico" tabindex="-1" data-tab="centro-civico" title="Centro Cívico" data-i18n-title="tabs.centroCivico">
-          <img class="pixel-icon" src="assets/img/Golden_Scroll.png" alt="">
+          <img class="pixel-icon" src="assets/img/Golden_Scroll.png" alt="" width="20" height="20">
           <span class="tab-label" data-i18n="tabs.centroCivico">Centro Cívico</span>
         </button>
 
         <button type="button" class="stardew-tab" id="tab-acerca-de" role="tab" aria-selected="false" aria-controls="view-acerca-de" tabindex="-1" data-tab="acerca-de" title="Acerca de" data-i18n-title="tabs.acercaDe">
-          <img class="pixel-icon" src="assets/img/Blue_Chicken.png" alt="">
+          <img class="pixel-icon" src="assets/img/Blue_Chicken.png" alt="" width="20" height="20">
           <span class="tab-label" data-i18n="tabs.acercaDe">Acerca de</span>
         </button>
       </div>
@@ -69,7 +79,7 @@
         <div class="hud-top-row">
           <div class="farm-header">
             <div class="avatar-frame" aria-label="Mascota Junimo" data-i18n-aria="hud.avatarAria">
-              <img class="junimo-sprite" src="assets/img/Junimo.gif" alt="Junimo" data-i18n-alt="hud.junimoAlt">
+              <img class="junimo-sprite" src="assets/img/Junimo.gif" alt="Junimo" data-i18n-alt="hud.junimoAlt" width="48" height="48">
             </div>
             <div class="farm-title-block">
               <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
@@ -358,7 +368,7 @@
               <span class="sub-note" id="days-left-badge">Quedan 27 días en la estación</span>
             </header>
 
-            <div class="inv-slot budget-summary-bar" id="econ-budget-summary" hidden></div>
+            <div class="inv-slot budget-summary-bar" id="econ-budget-summary" aria-live="polite" hidden></div>
 
             <div class="table-wrap">
               <table class="stardew-table">
@@ -456,7 +466,7 @@
                   <span data-i18n="rel.friendshipBookLabel">Libro "Amistad 101" leído (+10% amistad)</span>
                 </label>
 
-                <div class="inv-slot calc-output" id="heart-calc-result">
+                <div class="inv-slot calc-output" id="heart-calc-result" aria-live="polite">
                   <strong data-i18n="rel.estimateLabel">Estimación:</strong>
                   <span id="heart-calc-text" data-i18n="rel.calculating">Calculando...</span>
                 </div>
@@ -566,7 +576,7 @@
               <article class="inv-slot team-card">
                 <div class="team-card-head">
                   <div class="team-avatar">
-                    <img class="team-portrait team-portrait--crop" src="assets/img/lilith.jpeg" alt="Retrato pixel art de Lilith Moreno Haro" data-i18n-alt="about.lilithAlt" loading="lazy">
+                    <img class="team-portrait team-portrait--crop" src="assets/img/lilith.jpeg" alt="Retrato pixel art de Lilith Moreno Haro" data-i18n-alt="about.lilithAlt" width="96" height="96" loading="lazy" decoding="async">
                   </div>
                   <div class="team-identity">
                     <h3 class="team-name">Lilith Moreno Haro</h3>
@@ -582,7 +592,7 @@
               <article class="inv-slot team-card">
                 <div class="team-card-head">
                   <div class="team-avatar">
-                    <img class="team-portrait" src="assets/img/vale.jpeg" alt="Retrato pixel art de Valeria Cervantes Pérez" data-i18n-alt="about.valeAlt" loading="lazy">
+                    <img class="team-portrait" src="assets/img/vale.jpeg" alt="Retrato pixel art de Valeria Cervantes Pérez" data-i18n-alt="about.valeAlt" width="96" height="96" loading="lazy" decoding="async">
                   </div>
                   <div class="team-identity">
                     <h3 class="team-name">Valeria Cervantes Pérez</h3>
@@ -598,7 +608,7 @@
               <article class="inv-slot team-card">
                 <div class="team-card-head">
                   <div class="team-avatar">
-                    <img class="team-portrait" src="assets/img/dess.jpeg" alt="Retrato pixel art de Dessiré Saucedo Dominguez" data-i18n-alt="about.dessAlt" loading="lazy">
+                    <img class="team-portrait" src="assets/img/dess.jpeg" alt="Retrato pixel art de Dessiré Saucedo Dominguez" data-i18n-alt="about.dessAlt" width="96" height="96" loading="lazy" decoding="async">
                   </div>
                   <div class="team-identity">
                     <h3 class="team-name">Dessiré Saucedo Dominguez</h3>
@@ -619,13 +629,13 @@
     </div>
   </div>
 
-  <script src="js/idiomas.js"></script>
-  <script src="js/estado.js"></script>
-  <script src="js/lectorPartida.js"></script>
-  <script src="js/apiGranjas.js"></script>
-  <script src="js/economia.js"></script>
-  <script src="js/relaciones.js"></script>
-  <script src="js/centroCivico.js"></script>
-  <script src="js/app.js"></script>
+  <script defer src="js/idiomas.js"></script>
+  <script defer src="js/estado.js"></script>
+  <script defer src="js/lectorPartida.js"></script>
+  <script defer src="js/apiGranjas.js"></script>
+  <script defer src="js/economia.js"></script>
+  <script defer src="js/relaciones.js"></script>
+  <script defer src="js/centroCivico.js"></script>
+  <script defer src="js/app.js"></script>
 </body>
 </html>
