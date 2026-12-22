@@ -173,6 +173,8 @@ function calcCropMetrics(crop, qty) {
 
 function populateCropSelect() {
   const select = document.getElementById('crop-select');
+  if (!select) return;
+  const previous = select.value;
   const allowed = getSeasonCrops(state.season);
   select.innerHTML = allowed
     .map((c) => {
@@ -184,6 +186,9 @@ function populateCropSelect() {
       return `<option value="${escapeHtml(c.id)}" data-icon="${escapeHtml(getCropIconUrl(c))}">${escapeHtml(label)}</option>`;
     })
     .join('');
+  if (previous && allowed.some((c) => String(c.id) === String(previous))) {
+    select.value = previous;
+  }
   refreshIconSelect(select);
 }
 
@@ -360,6 +365,7 @@ document.getElementById('add-crop-form').addEventListener('submit', (e) => {
 
 let chartHitTargets = [];
 let hoveredChartCropId = null;
+let pinnedChartCropId = null;
 
 function drawScatterChart() {
   const canvas = document.getElementById('crops-scatter-chart');
@@ -444,6 +450,8 @@ function drawScatterChart() {
 
   if (points.length === 0) {
     chartHitTargets = [];
+    hoveredChartCropId = null;
+    pinnedChartCropId = null;
     const tooltip = document.getElementById('chart-tooltip');
     if (tooltip) tooltip.hidden = true;
     ctx.fillStyle = '#7e4926';
@@ -600,6 +608,21 @@ function drawScatterChart() {
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
+
+  const tooltip = document.getElementById('chart-tooltip');
+  const activeId = pinnedChartCropId ?? hoveredChartCropId;
+  if (tooltip && !tooltip.hidden) {
+    const activeHit = activeId !== null
+      ? chartHitTargets.find((h) => h.pt.id === activeId)
+      : null;
+    if (activeHit) {
+      showChartTooltip(activeHit, container);
+    } else {
+      pinnedChartCropId = null;
+      hoveredChartCropId = null;
+      tooltip.hidden = true;
+    }
+  }
 }
 
 function showChartTooltip(hit, container) {
@@ -634,7 +657,8 @@ function showChartTooltip(hit, container) {
   tooltip.style.top = `${Math.round(top)}px`;
 }
 
-function hideChartTooltip() {
+function hideChartTooltip({ unpin = false } = {}) {
+  if (unpin) pinnedChartCropId = null;
   const tooltip = document.getElementById('chart-tooltip');
   if (tooltip) tooltip.hidden = true;
   if (hoveredChartCropId !== null) {
@@ -665,6 +689,7 @@ if (scatterCanvasEl) {
     const hit = findHit(e);
     if (hit) {
       scatterCanvasEl.style.cursor = 'pointer';
+      if (pinnedChartCropId !== null) return;
       const tooltip = document.getElementById('chart-tooltip');
       const changedPoint = hoveredChartCropId !== hit.pt.id;
       if (changedPoint) {
@@ -676,23 +701,28 @@ if (scatterCanvasEl) {
       }
     } else {
       scatterCanvasEl.style.cursor = 'default';
-      hideChartTooltip();
+      if (pinnedChartCropId === null) hideChartTooltip();
     }
   });
 
   scatterCanvasEl.addEventListener('mouseleave', () => {
     scatterCanvasEl.style.cursor = 'default';
-    hideChartTooltip();
+    if (pinnedChartCropId === null) hideChartTooltip();
   });
 
   scatterCanvasEl.addEventListener('click', (e) => {
     const hit = findHit(e);
     if (hit) {
-      hoveredChartCropId = hit.pt.id;
-      drawScatterChart();
-      showChartTooltip(hit, scatterCanvasEl.parentElement);
+      if (pinnedChartCropId === hit.pt.id) {
+        hideChartTooltip({ unpin: true });
+      } else {
+        pinnedChartCropId = hit.pt.id;
+        hoveredChartCropId = hit.pt.id;
+        drawScatterChart();
+        showChartTooltip(hit, scatterCanvasEl.parentElement);
+      }
     } else {
-      hideChartTooltip();
+      hideChartTooltip({ unpin: true });
     }
   });
 }

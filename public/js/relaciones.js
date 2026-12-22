@@ -288,8 +288,9 @@ function updateHeartCalculator() {
 
   const villager = villagers.find((v) => v.key === document.getElementById('calc-villager').value);
   const saved = getSavedFriendship(villager);
-  const cap = villager ? getHeartCap(villager, saved && saved.status) : 10;
-  const inputMax = getHeartInputMax(villager, cap);
+  const saveCap = villager ? getHeartCap(villager, saved && saved.status) : 10;
+  const inputMax = getHeartInputMax(villager, saveCap);
+  const cap = (state.saveLoaded || saved) ? saveCap : inputMax;
 
   const currentInput = document.getElementById('calc-current-hearts');
   const targetInput = document.getElementById('calc-target-hearts');

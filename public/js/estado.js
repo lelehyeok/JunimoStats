@@ -339,11 +339,19 @@ function refreshIconSelect(selectEl) {
 }
 
 function populateVillagerSelect() {
+  const visible = getVisibleVillagers();
   ['calc-villager', 'shared-villager-select'].forEach((id) => {
     const select = document.getElementById(id);
     if (!select) return;
     const previous = select.value;
-    select.innerHTML = getVisibleVillagers().map((v) => {
+    if (visible.length === 0) {
+      const fallbackText = villagersLoadFailed ? t('rel.noDataOption') : t('rel.loadingVillagersOption');
+      select.innerHTML = `<option value="">${escapeHtml(fallbackText)}</option>`;
+      select.value = '';
+      refreshIconSelect(select);
+      return;
+    }
+    select.innerHTML = visible.map((v) => {
       const seasonLabel = getSeasonName(v.birthday.season);
       const labelText = t('rel.villagerOptionBday', {
         name: v.name,

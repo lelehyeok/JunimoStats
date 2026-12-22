@@ -551,6 +551,26 @@ if (openSaveHelpBtn && closeSaveHelpBtn && saveHelpModal) {
   });
 }
 
+let catalogsLoaded = false;
+
+function refreshInitialSeasonLabels() {
+  const seasonLabel = getSeasonName(state.season);
+  const seasonBadge = document.getElementById('season-badge');
+  if (seasonBadge) seasonBadge.textContent = seasonLabel;
+  document.querySelectorAll('.current-season-label').forEach((el) => {
+    el.textContent = seasonLabel;
+  });
+  const econSeasonPill = document.getElementById('econ-season-pill');
+  if (econSeasonPill) econSeasonPill.textContent = t('econ.seasonPillOnly', { season: seasonLabel });
+  const daysLeftBadge = document.getElementById('days-left-badge');
+  if (daysLeftBadge) {
+    const daysLeft = 28 - state.day;
+    daysLeftBadge.textContent = daysLeft === 1
+      ? t('econ.daysLeftOne', { season: seasonLabel })
+      : t('econ.daysLeftMany', { days: daysLeft, season: seasonLabel });
+  }
+}
+
 function applyLanguageChange(lang) {
   const nextLang = setLang(lang);
   const langSelect = document.getElementById('lang-select');
@@ -564,6 +584,10 @@ function applyLanguageChange(lang) {
   populateVillagerSelect();
   refreshFarmHeaderLabels();
   setHudLocked(state.saveLoaded);
+  if (!catalogsLoaded) {
+    refreshInitialSeasonLabels();
+    return;
+  }
   fillHeartsFromSave();
   syncAllViews();
   renderDependencyViewer();
@@ -579,17 +603,13 @@ if (langSelect) {
 
 applyStaticTranslations();
 refreshFarmHeaderLabels();
-const initialSeasonLabel = getSeasonName(state.season);
-const initialSeasonBadge = document.getElementById('season-badge');
-if (initialSeasonBadge) initialSeasonBadge.textContent = initialSeasonLabel;
-document.querySelectorAll('.current-season-label').forEach((el) => {
-  el.textContent = initialSeasonLabel;
-});
+refreshInitialSeasonLabels();
 
 renderSkillDropdowns();
 // allSettled en vez de all para que si falla un catálogo sigan cargando los otros dos
 Promise.allSettled([loadCrops(), loadVillagers(), loadBundles()]).then(
   async ([cropsRes, villagersRes]) => {
+    catalogsLoaded = true;
     if (cropsRes.status === 'rejected') {
       cropsLoadFailed = true;
       console.error('No se pudieron cargar los cultivos:', cropsRes.reason);

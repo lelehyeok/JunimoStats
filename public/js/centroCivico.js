@@ -180,18 +180,22 @@ function syncCcBundleSelect(unlockedMissing) {
   const roomOrder = unlockedMissing ? [...CC_AREA_ROOMS, ...CC_EXCLUDED_ROOMS] : [...CC_AREA_ROOMS];
   const byRoom = new Map();
   const seenBundles = new Set();
+  const cacheParts = [];
 
   sourceItems.forEach((item) => {
-    if (seenBundles.has(item.bundleId)) return;
-    seenBundles.add(item.bundleId);
+    const idStr = String(item.bundleId);
+    if (seenBundles.has(idStr)) return;
+    seenBundles.add(idStr);
+    const roomLabel = item.roomName || item.room;
     if (!byRoom.has(item.room)) {
-      byRoom.set(item.room, { label: item.roomName || item.room, bundles: [] });
+      byRoom.set(item.room, { label: roomLabel, bundles: [] });
     }
-    byRoom.get(item.room).bundles.push({ id: String(item.bundleId), name: item.bundle });
+    byRoom.get(item.room).bundles.push({ id: idStr, name: item.bundle });
+    cacheParts.push(`${idStr}=${roomLabel}:${item.bundle}`);
   });
 
-  // evita reconstruir el <select> si el idioma y los lotes visibles no cambiaron
-  const cacheKey = `${getLang()}:${unlockedMissing ? '1' : '0'}:${[...seenBundles].join(',')}`;
+  // evita reconstruir el <select> si el idioma y los lotes visibles (incluidos nombres remixed) no cambiaron
+  const cacheKey = `${getLang()}:${unlockedMissing ? '1' : '0'}:${cacheParts.join('|')}`;
   if (cacheKey === lastCcBundleSelectKey) return;
   lastCcBundleSelectKey = cacheKey;
 
@@ -208,7 +212,7 @@ function syncCcBundleSelect(unlockedMissing) {
     .join('');
 
   bundleSelect.innerHTML = `<option value="all">${escapeHtml(t('cc.filterAllBundles'))}</option>${groupsHtml}`;
-  bundleSelect.value = previous !== 'all' && seenBundles.has(Number(previous)) ? previous : 'all';
+  bundleSelect.value = previous !== 'all' && seenBundles.has(String(previous)) ? previous : 'all';
 }
 
 function renderCommunityCenter() {
