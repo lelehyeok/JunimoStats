@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 export const SEASONS = ['spring', 'summer', 'fall', 'winter'];
+export const SOURCES = ['vanilla', 'sve'];
 
 const localizedName = {
   en: { type: String, required: true, trim: true },
@@ -12,6 +13,7 @@ const cropSchema = new mongoose.Schema(
     // clave de Crops.json: casi todas son numeros ("472"), salvo CarrotSeeds,
     // SummerSquashSeeds, BroccoliSeeds y PowdermelonSeeds
     seedId: { type: String, required: true, unique: true, trim: true },
+    source: { type: String, enum: SOURCES, default: 'vanilla' },
     seedName: localizedName,
     name: localizedName,
 
@@ -46,6 +48,6 @@ const cropSchema = new mongoose.Schema(
   { collection: 'crops', timestamps: true, versionKey: false }
 );
 
-cropSchema.index({ seasons: 1 });
+cropSchema.index({ source: 1, seasons: 1 });
 
 export default mongoose.model('Crop', cropSchema);

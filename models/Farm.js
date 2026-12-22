@@ -12,6 +12,8 @@ export const FERTILIZER_TYPES = [
   'deluxe_fertilizer',
 ];
 export const WEATHERS = ['sunny', 'rainy'];
+export const FARM_EDITIONS = ['vanilla', 'sve'];
+export const BUNDLE_VARIANTS = ['vanilla', 'sve', 'sve-hard', 'custom'];
 
 export const PROFESSION_SLUGS = [
   'rancher', 'tiller', 'coopmaster', 'shepherd', 'artisan', 'agriculturist',
@@ -94,7 +96,7 @@ const farmSchema = new mongoose.Schema(
       combat: { type: Number, default: 0, min: 0, max: 10 },
     },
 
-    friendship: { type: [friendshipEntrySchema], default: [], validate: maxArray(60, 'friendship') },
+    friendship: { type: [friendshipEntrySchema], default: [], validate: maxArray(100, 'friendship') },
 
     communityCenter: {
       // orden del XML: Pantry, Crafts Room, Fish Tank, Boiler Room, Vault, Bulletin Board
@@ -124,6 +126,8 @@ const farmSchema = new mongoose.Schema(
     },
     // true si <bundleData> del XML no coincide con el vanilla
     modsDetected: { type: Boolean, default: false },
+    edition: { type: String, enum: FARM_EDITIONS, default: 'vanilla' },
+    bundleVariant: { type: String, enum: BUNDLE_VARIANTS, default: 'vanilla' },
     // libro "Amistad 101" leido (+10% pts de amistad)
     hasFriendshipBook: { type: Boolean, default: false },
 
