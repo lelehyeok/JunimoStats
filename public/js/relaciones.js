@@ -545,18 +545,23 @@ if (calcFriendshipBook) {
 
   function showMenu() {
     const query = normalizeText(input.value.trim());
-    let html = '';
+    const fragment = document.createDocumentFragment();
+    let hasMatches = false;
 
     for (let i = 0; i < datalist.options.length; i++) {
       const val = datalist.options[i].value;
       if (!query || normalizeText(val).indexOf(query) !== -1) {
-        html += '<li>' + val + '</li>';
+        const li = document.createElement('li');
+        li.textContent = val;
+        fragment.appendChild(li);
+        hasMatches = true;
       }
     }
 
-    menu.innerHTML = html;
+    menu.textContent = '';
+    menu.appendChild(fragment);
     activeIndex = -1;
-    wrap.classList.toggle('open', html !== '');
+    wrap.classList.toggle('open', hasMatches);
   }
 
   menu.addEventListener('click', (e) => {
