@@ -112,14 +112,29 @@ async function main() {
     return;
   }
 
+  if (docs.length === 0) throw new Error('No se construyeron cultivos validos; se aborta escritura en Atlas');
+
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('Falta MONGODB_URI en el archivo .env');
 
+  const validIds = docs.map((d) => d.seedId);
+  const ops = docs.map((doc) => ({
+    replaceOne: {
+      filter: { seedId: doc.seedId },
+      replacement: doc,
+      upsert: true,
+    },
+  }));
+
   await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
-    await Crop.deleteMany({}); // recarga completa: lo editado a mano en Atlas se pierde
-    const inserted = await Crop.insertMany(docs);
-    console.log(`Insertados ${inserted.length} cultivos en "${Crop.collection.name}".`);
+    // actualizacion atomica por lote para evitar dejar la coleccion vacia en produccion
+    const bulkResult = await Crop.bulkWrite(ops, { ordered: false });
+    const deleteResult = await Crop.deleteMany({ seedId: { $nin: validIds } });
+    console.log(
+      `Sincronizados ${docs.length} cultivos en "${Crop.collection.name}" ` +
+        `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, eliminados: ${deleteResult.deletedCount ?? 0}).`
+    );
   } finally {
     await mongoose.disconnect();
   }

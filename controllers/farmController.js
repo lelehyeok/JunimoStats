@@ -25,6 +25,9 @@ const ALLOWED_FIELDS = [
   'simulations',
 ];
 
+// rutas que el esquema permite explicitamente en null; cualquier otro null (incluso en arreglos) se rechaza
+const NULLABLE_PATHS = new Set(['gameId', 'gameVersion', 'chestItems', 'friendship[].status']);
+
 // contenedores planos de Farm: en PUT se aplanan con dot-notation para no pisar campos hermanos
 const NESTED_CONTAINER_SCHEMAS = {
   skillLevels: ['farming', 'mining', 'foraging', 'fishing', 'combat'],
@@ -74,6 +77,22 @@ function pickFarmFields(body) {
   return data;
 }
 
+function hasDisallowedNulls(data) {
+  const check = (value, fieldPath) => {
+    if (value === null) return !NULLABLE_PATHS.has(fieldPath);
+    if (Array.isArray(value)) {
+      return value.some((item) => check(item, `${fieldPath}[]`));
+    }
+    if (isPlainObject(value)) {
+      return Object.entries(value).some(
+        ([k, v]) => v !== undefined && check(v, fieldPath ? `${fieldPath}.${k}` : k)
+      );
+    }
+    return false;
+  };
+  return check(data, '');
+}
+
 function validateNestedContainers(data) {
   for (const [field, schema] of Object.entries(NESTED_CONTAINER_SCHEMAS)) {
     if (data[field] === undefined) continue;
@@ -85,6 +104,7 @@ function validateNestedContainers(data) {
 function buildUpdateSet(body) {
   const picked = pickFarmFields(body);
   if (!picked) return { error: 'El cuerpo debe ser un objeto JSON valido' };
+  if (hasDisallowedNulls(picked)) return { error: 'Datos de granja inválidos' };
   const updates = {};
   for (const [field, value] of Object.entries(picked)) {
     if (Object.hasOwn(NESTED_CONTAINER_SCHEMAS, field)) {
@@ -104,13 +124,12 @@ export async function createFarm(req, res) {
     if (!data) {
       return res.status(400).json({ message: 'El cuerpo debe ser un objeto JSON valido' });
     }
-    if (!validateNestedContainers(data)) {
+    if (hasDisallowedNulls(data) || !validateNestedContainers(data)) {
       return res.status(400).json({ message: 'Datos de granja inválidos' });
     }
 
     const accessToken = crypto.randomBytes(24).toString('hex');
     const farm = new Farm({ ...data, ownerId: null, accessToken });
-    await farm.validate();
     const saved = await farm.save();
     // save() devuelve el doc completo; se quitan _id y ownerId para igualar GET y PUT
     const { _id, ownerId, ...publicFarm } = saved.toObject();
@@ -193,7 +212,7 @@ export async function deleteFarmByToken(req, res) {
       return res.status(400).json({ message: 'Token de granja invalido' });
     }
 
-    const deleted = await Farm.findOneAndDelete({ accessToken }).lean();
+    const deleted = await Farm.findOneAndDelete({ accessToken }).select('_id').lean();
     if (!deleted) {
       return res.status(404).json({ message: 'Granja no encontrada' });
     }

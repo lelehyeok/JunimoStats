@@ -119,14 +119,29 @@ async function main() {
     return;
   }
 
+  if (docs.length === 0) throw new Error('No se construyeron aldeanos validos; se aborta escritura en Atlas');
+
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('Falta MONGODB_URI en el archivo .env');
 
+  const validKeys = docs.map((d) => d.key);
+  const ops = docs.map((doc) => ({
+    replaceOne: {
+      filter: { key: doc.key },
+      replacement: doc,
+      upsert: true,
+    },
+  }));
+
   await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
-    await Villager.deleteMany({}); // recarga completa: lo editado a mano en Atlas se pierde
-    const inserted = await Villager.insertMany(docs);
-    console.log(`Insertados ${inserted.length} aldeanos en "${Villager.collection.name}".`);
+    // actualizacion atomica por lote para evitar dejar la coleccion vacia en produccion
+    const bulkResult = await Villager.bulkWrite(ops, { ordered: false });
+    const deleteResult = await Villager.deleteMany({ key: { $nin: validKeys } });
+    console.log(
+      `Sincronizados ${docs.length} aldeanos en "${Villager.collection.name}" ` +
+        `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, eliminados: ${deleteResult.deletedCount ?? 0}).`
+    );
   } finally {
     await mongoose.disconnect();
   }

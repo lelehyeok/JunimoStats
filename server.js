@@ -1,8 +1,9 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import fs from 'node:fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import cropRoutes from './routes/cropRoutes.js';
 import villagerRoutes from './routes/villagerRoutes.js';
 import bundleRoutes from './routes/bundleRoutes.js';
@@ -33,12 +34,7 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '512kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-let cachedConnection = null;
 let cachedPromise = null;
-
-mongoose.connection.on('disconnected', () => {
-  cachedConnection = null;
-});
 
 // reutiliza la conexión en Vercel y cachea la promesa para no abrir dos en arranque frío
 function waitForMongooseEvent(eventName, timeoutMs = 5000) {
@@ -61,16 +57,14 @@ function waitForMongooseEvent(eventName, timeoutMs = 5000) {
 
 async function connectDB() {
   if (mongoose.connection.readyState === 1) {
-    cachedConnection = mongoose;
-    return cachedConnection;
+    return mongoose;
   }
   if (!cachedPromise) {
     cachedPromise = (async () => {
       if (mongoose.connection.readyState === 2) {
         await waitForMongooseEvent('connected', 5000);
         if (mongoose.connection.readyState === 1) {
-          cachedConnection = mongoose;
-          return cachedConnection;
+          return mongoose;
         }
       }
       if (mongoose.connection.readyState === 3) {
@@ -79,21 +73,37 @@ async function connectDB() {
       if (!process.env.MONGODB_URI) {
         throw new Error('Falta la variable de entorno MONGODB_URI');
       }
-      const conn = await mongoose.connect(process.env.MONGODB_URI, {
+      return mongoose.connect(process.env.MONGODB_URI, {
         dbName: 'junimostats',
         serverSelectionTimeoutMS: 5000,
         maxPoolSize: 10,
         maxIdleTimeMS: 60000,
         bufferCommands: false,
       });
-      cachedConnection = conn;
-      return conn;
     })().finally(() => {
       cachedPromise = null;
     });
   }
   return cachedPromise;
 }
+
+// /api/health responde 503 degradado si Atlas no conecta, antes del middleware global 500
+app.get('/api/health', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    await connectDB();
+  } catch (error) {
+    console.error('Health check sin conexión con MongoDB Atlas:', error);
+  }
+  const connected = mongoose.connection.readyState === 1;
+  res.status(connected ? 200 : 503).json({
+    ok: connected,
+    message: connected
+      ? 'Servidor JunimoStats funcionando correctamente'
+      : 'Servidor activo pero sin conexión con MongoDB Atlas',
+    dbEstado: connected ? 'Conectado' : 'Desconectado',
+  });
+});
 
 // en Vercel no corre el bloque de app.listen, así que /api abre la conexión si está fría
 app.use('/api', async (req, res, next) => {
@@ -108,14 +118,6 @@ app.use('/api', async (req, res, next) => {
       message: 'Error de conexión con MongoDB Atlas',
     });
   }
-});
-
-app.get('/api/health', (req, res) => {
-  res.json({
-    ok: true,
-    message: 'Servidor JunimoStats funcionando correctamente',
-    dbEstado: mongoose.connection.readyState === 1 ? 'Conectado' : 'Desconectado',
-  });
 });
 
 // catálogos estáticos de Stardew 1.6: solo cachea 2xx/304 para no envenenar el CDN con 400/404/500
@@ -166,8 +168,17 @@ app.use((err, req, res, next) => {
   });
 });
 
-// en Vercel no se llama app.listen; usa directo el export default app
-if (process.env.NODE_ENV !== 'production') {
+// en Vercel (o al importar app en pruebas) no se llama app.listen; usa export default app
+let resolvedEntryUrl = null;
+if (process.argv[1]) {
+  try {
+    resolvedEntryUrl = pathToFileURL(fs.realpathSync(process.argv[1])).href;
+  } catch {
+    resolvedEntryUrl = pathToFileURL(path.resolve(process.argv[1])).href;
+  }
+}
+const isDirectRun = Boolean(resolvedEntryUrl && import.meta.url === resolvedEntryUrl);
+if (!process.env.VERCEL && isDirectRun) {
   connectDB()
     .then(() => {
       console.log('Conexión a la base de datos establecida correctamente');
@@ -177,6 +188,7 @@ if (process.env.NODE_ENV !== 'production') {
     })
     .catch((error) => {
       console.error('Error al conectar a la base de datos:', error);
+      process.exit(1);
     });
 }
 
