@@ -1000,6 +1000,7 @@ const state = {
   // en modo libre usa ejemplos; al importar XML se vacía para simular desde hoy
   activeCropsBySeason: createDefaultActiveCrops(),
   chestItems: ['Café', 'Amatista', 'Queso de cabra'],
+  chestItemsDeferred: false,
   // Set de claves conocidas del XML; null = sin filtro
   metVillagers: null,
   // { Abigail: { points, status } } del XML; null = sin partida

@@ -4,6 +4,14 @@ function getXmlDirectChild(parent, tagName) {
   return [...parent.children].find((el) => el.tagName === tagName) || null;
 }
 
+// evita que etiquetas vacías (<int />, <money />) se conviertan en 0 con Number("")
+function parseXmlNumber(text) {
+  if (typeof text !== 'string') return NaN;
+  const trimmed = text.trim();
+  if (trimmed === '') return NaN;
+  return Number(trimmed);
+}
+
 function parseCommunityCenterSave(xml) {
   const root = xml && xml.documentElement;
   if (!root) return null;
@@ -29,7 +37,7 @@ function parseCommunityCenterSave(xml) {
       const keyEl = getXmlDirectChild(getXmlDirectChild(item, 'key'), 'int');
       const arrEl = getXmlDirectChild(getXmlDirectChild(item, 'value'), 'ArrayOfBoolean');
       if (!keyEl || !arrEl) return;
-      const bundleId = Number(keyEl.textContent);
+      const bundleId = parseXmlNumber(keyEl.textContent);
       if (!Number.isInteger(bundleId)) return;
       flagsByBundleId[bundleId] = [...arrEl.children]
         .filter((el) => el.tagName === 'boolean')
@@ -197,13 +205,15 @@ function parsePlayerSkillsSave(xml) {
   if (profNode) {
     [...profNode.children].forEach((el) => {
       if (el.tagName !== 'int') return;
-      const prof = PROFESSION_BY_ID[Number(el.textContent)];
+      const profId = parseXmlNumber(el.textContent);
+      if (!Number.isInteger(profId)) return;
+      const prof = Object.hasOwn(PROFESSION_BY_ID, profId) ? PROFESSION_BY_ID[profId] : null;
       if (prof) skills[prof.skill][prof.tier] = prof.id;
     });
   }
 
   const readLevel = (tag) => {
-    const val = Number(getXmlDirectChild(playerNode, tag)?.textContent);
+    const val = parseXmlNumber(getXmlDirectChild(playerNode, tag)?.textContent);
     return Number.isFinite(val) ? Math.min(10, Math.max(0, Math.floor(val))) : 0;
   };
   const skillLevels = {
@@ -227,7 +237,7 @@ function parseFriendshipBookSave(xml) {
     if (item.tagName !== 'item') return false;
     const key = getXmlDirectChild(getXmlDirectChild(item, 'key'), 'string')?.textContent?.trim();
     if (key !== 'Book_Friendship') return false;
-    const val = Number(getXmlDirectChild(getXmlDirectChild(item, 'value'), 'unsignedInt')?.textContent);
+    const val = parseXmlNumber(getXmlDirectChild(getXmlDirectChild(item, 'value'), 'unsignedInt')?.textContent);
     return Number.isFinite(val) && val > 0;
   });
 }
@@ -248,9 +258,9 @@ function parseAvailableItemsSave(xml) {
       const itemId = getXmlDirectChild(item, 'itemId')?.textContent?.trim();
       // los ítems de mods llevan prefijo con punto (ej. Author.Mod_Item)
       if (!itemId || itemId.includes('.')) return;
-      const rawStack = Number(getXmlDirectChild(item, 'stack')?.textContent);
+      const rawStack = parseXmlNumber(getXmlDirectChild(item, 'stack')?.textContent);
       const stack = Number.isFinite(rawStack) && rawStack >= 1 ? Math.floor(rawStack) : 1;
-      const rawQuality = Number(getXmlDirectChild(item, 'quality')?.textContent);
+      const rawQuality = parseXmlNumber(getXmlDirectChild(item, 'quality')?.textContent);
       const quality = [0, 1, 2, 4].includes(rawQuality) ? rawQuality : 0;
       const key = `${itemId}:${quality}`;
       const existing = aggregated.get(key);
@@ -286,7 +296,14 @@ function parseAvailableItemsSave(xml) {
 }
 
 function syncChestGiftTagsFromSave() {
-  if (!Array.isArray(state.availableItems) || villagers.length === 0) return;
+  if (!Array.isArray(state.availableItems)) return;
+  if (villagers.length === 0) {
+    // limpia etiquetas previas o de modo libre para no arrastrarlas ni persistirlas en la nube
+    state.chestItems = [];
+    state.chestItemsDeferred = true;
+    return;
+  }
+  state.chestItemsDeferred = false;
   const lovedNameById = new Map();
   villagers.forEach((v) => {
     v.loves.forEach((gift) => {

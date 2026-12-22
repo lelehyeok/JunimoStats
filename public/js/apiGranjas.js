@@ -1,7 +1,26 @@
 const FARM_STORAGE_KEY = 'junimostats_farms';
+const KEEPALIVE_MAX_BYTES = 60000;
 let farmSyncTimer = null;
 // contador de sesión para descartar respuestas de fetch que llegan tras resetToFreeMode
 let farmSessionVersion = 0;
+let farmSaveInFlight = false;
+let farmSyncPending = false;
+let farmSaveRequestSeq = 0;
+
+function isDefaultFarmName(name) {
+  if (typeof name !== 'string') return true;
+  const clean = name.trim();
+  if (!clean) return true;
+  const esDefault = I18N_MESSAGES?.es?.['hud.defaultFarmName'] || 'Mi Granja';
+  const enDefault = I18N_MESSAGES?.en?.['hud.defaultFarmName'] || 'My Farm';
+  return clean === esDefault || clean === enDefault;
+}
+
+function formatFarmLabel(name) {
+  return isDefaultFarmName(name)
+    ? t('hud.defaultFarmName')
+    : t('hud.farmDisplayName', { name: name.trim() });
+}
 
 let farmStatusState = {
   key: 'hud.noSaveLoaded',
@@ -17,8 +36,9 @@ function refreshFarmHeaderLabels() {
   const customName = farmStatusState.farmTitleName || metaName;
   if (farmDisplayName) {
     if (customName && (state.saveLoaded || farmStatusState.hasCustomFarmTitle)) {
-      farmDisplayName.textContent = t('hud.farmDisplayName', { name: customName });
-      farmDisplayName.title = customName;
+      const displayLabel = formatFarmLabel(customName);
+      farmDisplayName.textContent = displayLabel;
+      farmDisplayName.title = isDefaultFarmName(customName) ? displayLabel : customName;
     } else {
       farmDisplayName.textContent = 'JunimoStats';
       farmDisplayName.title = '';
@@ -32,10 +52,14 @@ function refreshFarmHeaderLabels() {
 
     if (key === 'hud.noSaveLoaded' && state.saveLoaded && metaName) {
       key = 'hud.cloudLoaded';
-      params = { name: metaName, year: Math.max(1, Number(state.farmMeta?.year) || 1) };
+      params = {
+        farm: formatFarmLabel(metaName),
+        year: Math.max(1, Number(state.farmMeta?.year) || 1)
+      };
       titleMode = 'label';
-    } else if (params && params.useDefaultFarmName) {
-      params = { ...params, name: t('hud.defaultFarmName') };
+    } else if (params && key.startsWith('hud.cloud') && key !== 'hud.cloudDeleted') {
+      const rawName = params.useDefaultFarmName ? '' : (params.name ?? metaName);
+      params = { ...params, farm: formatFarmLabel(rawName) };
     }
 
     const label = t(key, params || undefined);
@@ -161,9 +185,9 @@ function buildFarmPayload() {
       .filter((c) => c && c.id && Number(c.qty) >= 1)
       .map((c) => ({ seedId: String(c.id), qty: Math.max(1, Math.round(Number(c.qty))) }));
 
-  return {
+  const payload = {
     gameId: state.farmMeta.gameId || null,
-    farmName: state.farmMeta.farmName || t('hud.defaultFarmName'),
+    farmName: state.farmMeta.farmName?.trim() || (I18N_MESSAGES?.es?.['hud.defaultFarmName'] || 'Mi Granja'),
     playerName: state.farmMeta.playerName || '',
     gameVersion: state.farmMeta.gameVersion || null,
     season: state.season,
@@ -176,7 +200,6 @@ function buildFarmPayload() {
     friendship,
     communityCenter,
     availableItems: Array.isArray(state.availableItems) ? state.availableItems : [],
-    chestItems: [...state.chestItems],
     modsDetected: Boolean(state.communityCenter?.modsDetected),
     hasFriendshipBook: Boolean(state.hasFriendshipBook),
     simulations: {
@@ -190,11 +213,27 @@ function buildFarmPayload() {
       }
     }
   };
+  if (!state.chestItemsDeferred) {
+    payload.chestItems = [...state.chestItems];
+  }
+  return payload;
 }
 
 // si el gameId ya tiene token en localStorage hace PUT (re-importación); si no, POST
 async function saveCurrentFarmToApi({ isImport = false } = {}) {
+  if (!isImport && farmSaveInFlight) {
+    farmSyncPending = true;
+    return;
+  }
+
   const sessionAtStart = farmSessionVersion;
+  farmSaveRequestSeq += 1;
+  const requestSeq = farmSaveRequestSeq;
+  farmSaveInFlight = true;
+  farmSyncPending = false;
+  clearTimeout(farmSyncTimer);
+  farmSyncTimer = null;
+
   const payload = buildFarmPayload();
   const storage = readFarmStorage();
   let token = isImport
@@ -226,7 +265,7 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
 
     if (!response.ok) throw new Error(`La API respondió ${response.status}`);
     const saved = await response.json();
-    if (sessionAtStart !== farmSessionVersion) return;
+    if (sessionAtStart !== farmSessionVersion || requestSeq !== farmSaveRequestSeq) return;
 
     state.farmToken = saved.accessToken;
     storage.currentToken = saved.accessToken;
@@ -237,32 +276,143 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
     if (farmStatusState.hasCustomFarmTitle && saved.farmName) {
       farmStatusState.farmTitleName = saved.farmName;
     }
-    setFarmStatus(
-      isImport ? 'hud.cloudSavedImport' : 'hud.cloudSavedUpdate',
-      { name: savedName, useDefaultFarmName: !saved.farmName && !state.farmMeta.farmName }
-    );
+    if (!farmSyncPending) {
+      setFarmStatus(
+        isImport ? 'hud.cloudSavedImport' : 'hud.cloudSavedUpdate',
+        { name: savedName, useDefaultFarmName: isDefaultFarmName(savedName) }
+      );
+    }
   } catch (error) {
     console.error('No se pudo guardar la granja en la nube:', error);
-    if (sessionAtStart === farmSessionVersion) {
+    const canRetryPending = farmSyncPending && Boolean(state.farmToken);
+    if (sessionAtStart === farmSessionVersion && requestSeq === farmSaveRequestSeq && !canRetryPending) {
       setFarmStatus(
         isImport ? 'hud.cloudLocalOnly' : 'hud.cloudSaveError',
-        { name: payload.farmName, useDefaultFarmName: !state.farmMeta.farmName }
+        { name: payload.farmName, useDefaultFarmName: isDefaultFarmName(payload.farmName) }
       );
+    }
+  } finally {
+    if (sessionAtStart === farmSessionVersion && requestSeq === farmSaveRequestSeq) {
+      farmSaveInFlight = false;
+      const shouldRetry = farmSyncPending && Boolean(state.farmToken);
+      farmSyncPending = false;
+      if (shouldRetry) {
+        saveCurrentFarmToApi({ isImport: false });
+      }
     }
   }
 }
 
 function scheduleFarmSync() {
-  if (!state.farmToken) return;
+  if (!state.farmToken && !farmSaveInFlight) return;
   const rawFarmName = state.farmMeta.farmName;
   setFarmStatus('hud.cloudSaving', {
-    name: rawFarmName || t('hud.defaultFarmName'),
-    useDefaultFarmName: !rawFarmName
+    name: rawFarmName || '',
+    useDefaultFarmName: isDefaultFarmName(rawFarmName)
   });
+  if (farmSaveInFlight) {
+    farmSyncPending = true;
+    clearTimeout(farmSyncTimer);
+    farmSyncTimer = null;
+    return;
+  }
   clearTimeout(farmSyncTimer);
   farmSyncTimer = setTimeout(() => {
+    farmSyncTimer = null;
     saveCurrentFarmToApi({ isImport: false });
   }, 800);
+}
+
+function getUtf8ByteLength(text) {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(text).length;
+  }
+  return text.length;
+}
+
+function flushPendingFarmSync({ forceOnPending = false } = {}) {
+  if (!state.farmToken) return;
+  const hasTimer = farmSyncTimer !== null;
+  const hasPending = farmSyncPending;
+  if (!hasTimer && !hasPending) return;
+  if (farmSaveInFlight && !(forceOnPending && hasPending)) return;
+
+  const sessionAtStart = farmSessionVersion;
+  farmSaveRequestSeq += 1;
+  const requestSeq = farmSaveRequestSeq;
+  clearTimeout(farmSyncTimer);
+  farmSyncTimer = null;
+  farmSyncPending = false;
+  farmSaveInFlight = true;
+
+  const payload = buildFarmPayload();
+  const body = JSON.stringify(payload);
+  const opts = {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body
+  };
+  if (getUtf8ByteLength(body) <= KEEPALIVE_MAX_BYTES) {
+    opts.keepalive = true;
+  }
+  try {
+    const req = fetch(`/api/farms/${encodeURIComponent(state.farmToken)}`, opts);
+    if (req && typeof req.then === 'function') {
+      req
+        .then((response) => {
+          if (sessionAtStart !== farmSessionVersion || requestSeq !== farmSaveRequestSeq) return;
+          if (!response || !response.ok) {
+            if (!farmSyncPending && farmSyncTimer === null) {
+              setFarmStatus('hud.cloudSaveError', {
+                name: payload.farmName,
+                useDefaultFarmName: isDefaultFarmName(payload.farmName)
+              });
+            }
+            return;
+          }
+          if (!farmSyncPending && farmSyncTimer === null) {
+            setFarmStatus('hud.cloudSavedUpdate', {
+              name: payload.farmName,
+              useDefaultFarmName: isDefaultFarmName(payload.farmName)
+            });
+          }
+        })
+        .catch(() => {
+          if (sessionAtStart !== farmSessionVersion || requestSeq !== farmSaveRequestSeq) return;
+          if (!farmSyncPending && farmSyncTimer === null) {
+            setFarmStatus('hud.cloudSaveError', {
+              name: payload.farmName,
+              useDefaultFarmName: isDefaultFarmName(payload.farmName)
+            });
+          }
+        })
+        .finally(() => {
+          if (sessionAtStart === farmSessionVersion && requestSeq === farmSaveRequestSeq) {
+            farmSaveInFlight = false;
+            const shouldRetry = farmSyncPending && Boolean(state.farmToken);
+            farmSyncPending = false;
+            if (shouldRetry) {
+              saveCurrentFarmToApi({ isImport: false });
+            }
+          }
+        });
+    } else {
+      farmSaveInFlight = false;
+    }
+  } catch {
+    if (sessionAtStart === farmSessionVersion && requestSeq === farmSaveRequestSeq) {
+      farmSaveInFlight = false;
+    }
+  }
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pagehide', () => flushPendingFarmSync({ forceOnPending: true }));
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingFarmSync();
+  });
 }
 
 function applySavedFarm(farm) {
@@ -277,13 +427,13 @@ function applySavedFarm(farm) {
     year: farm.year || 1
   };
 
-  const resolvedFarmName = farm.farmName || t('hud.defaultFarmName');
+  const isDefaultName = isDefaultFarmName(farm.farmName);
   farmStatusState.hasCustomFarmTitle = Boolean(farm.farmName);
   farmStatusState.farmTitleName = farm.farmName || '';
   setFarmStatus('hud.cloudLoaded', {
-    name: resolvedFarmName,
+    name: farm.farmName || '',
     year: farm.year || 1,
-    useDefaultFarmName: !farm.farmName
+    useDefaultFarmName: isDefaultName
   });
 
   if (typeof farm.money === 'number') {
@@ -385,6 +535,7 @@ function applySavedFarm(farm) {
   // chestItems null = sin ediciones manuales, se llena desde availableItems
   if (Array.isArray(farm.chestItems)) {
     state.chestItems = farm.chestItems.filter((item) => typeof item === 'string' && item.trim() !== '');
+    state.chestItemsDeferred = false;
   } else {
     syncChestGiftTagsFromSave();
   }
@@ -463,6 +614,9 @@ async function deleteSavedFarm() {
 
 async function resetToFreeMode() {
   clearTimeout(farmSyncTimer);
+  farmSyncTimer = null;
+  farmSaveInFlight = false;
+  farmSyncPending = false;
   farmSessionVersion += 1;
   const sessionAtStart = farmSessionVersion;
   if (clearSaveBtn) clearSaveBtn.disabled = true;
@@ -504,6 +658,7 @@ async function resetToFreeMode() {
   state.availableItems = null;
   state.activeCropsBySeason = createDefaultActiveCrops();
   state.chestItems = ['Café', 'Amatista', 'Queso de cabra'];
+  state.chestItemsDeferred = false;
   state.metVillagers = null;
   state.friendship = null;
   state.hasFriendshipBook = false;

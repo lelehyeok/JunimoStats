@@ -140,14 +140,18 @@ saveFileInput.addEventListener('change', (e) => {
       const moneyNode = getXmlDirectChild(playerNode, 'money');
 
       clearTimeout(farmSyncTimer);
+      farmSyncTimer = null;
+      farmSaveInFlight = false;
+      farmSyncPending = false;
       farmSessionVersion += 1;
       state.farmToken = null;
       clearSeasonalFeedback();
       clearDependencyViewer();
       clearSaveError();
       setImportedFarmHeader(file.name, farmNode?.textContent?.trim() || '');
-      if (moneyNode && !isNaN(Number(moneyNode.textContent))) {
-        state.budget = Number(moneyNode.textContent);
+      const parsedMoney = moneyNode ? parseXmlNumber(moneyNode.textContent) : NaN;
+      if (Number.isFinite(parsedMoney)) {
+        state.budget = parsedMoney;
         budgetInput.value = state.budget;
       }
       const seasonText = (seasonNode?.textContent || '').trim();
@@ -155,8 +159,9 @@ saveFileInput.addEventListener('change', (e) => {
         state.season = seasonText;
         seasonSelect.value = state.season;
       }
-      if (dayNode && !isNaN(Number(dayNode.textContent))) {
-        state.day = Math.min(28, Math.max(1, Number(dayNode.textContent)));
+      const parsedDay = dayNode ? parseXmlNumber(dayNode.textContent) : NaN;
+      if (Number.isFinite(parsedDay)) {
+        state.day = Math.min(28, Math.max(1, parsedDay));
         dayInput.value = state.day;
       }
       const isRainingNode = getXmlDirectChild(root, 'isRaining');
@@ -172,7 +177,7 @@ saveFileInput.addEventListener('change', (e) => {
         xml.querySelectorAll('player > friendshipData > item').forEach((item) => {
           const key = item.querySelector('key > string')?.textContent?.trim();
           if (!key) return;
-          const rawPoints = Number(item.querySelector('value > Friendship > Points')?.textContent);
+          const rawPoints = parseXmlNumber(item.querySelector('value > Friendship > Points')?.textContent);
           friendshipEntries.push([
             key,
             {
@@ -203,7 +208,7 @@ saveFileInput.addEventListener('change', (e) => {
         farmName: farmNode?.textContent?.trim() || file.name,
         playerName: getXmlDirectChild(playerNode, 'name')?.textContent?.trim() || '',
         gameVersion: getXmlDirectChild(playerNode, 'gameVersion')?.textContent?.trim() || null,
-        year: Number(getXmlDirectChild(root, 'year')?.textContent) || 1
+        year: Math.max(1, Math.floor(parseXmlNumber(getXmlDirectChild(root, 'year')?.textContent) || 1))
       };
       setHudLocked(true);
       populateVillagerSelect();
