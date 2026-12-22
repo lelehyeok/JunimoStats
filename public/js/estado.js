@@ -41,13 +41,15 @@ const CROP_ICON_FILES_NO_PREFIX = new Set(['Cactus_Fruit', 'Corn', 'Grape', 'Rad
 function getCropIconUrl(crop) {
   if (!crop || !crop.nameEn) return '';
   const slug = crop.nameEn.trim().replace(/\s+/g, '_');
+  if (crop.source === 'sve') return `assets/img/sve/${slug}.png`;
   const file = CROP_ICON_FILES_NO_PREFIX.has(slug) ? `${slug}.png` : `36px-${slug}.png`;
   return `assets/img/${file}`;
 }
 
 function getVillagerIconUrl(villager) {
   if (!villager || !villager.key) return '';
-  return `assets/img/${villager.key}_Icon.png`;
+  const prefix = villager.source === 'sve' ? 'assets/img/sve' : 'assets/img';
+  return `${prefix}/${villager.key}_Icon.png`;
 }
 
 function getCropName(crop) {
@@ -61,6 +63,7 @@ function adaptCrop(apiCrop) {
   return {
     id: apiCrop.seedId,
     harvestItemId: apiCrop.harvestItemId,
+    source: apiCrop.source || 'vanilla',
     nameLocalized,
     name: pickLocalized(nameLocalized, apiCrop.name?.en || ''),
     nameEn: nameLocalized.en || '',
@@ -100,6 +103,7 @@ function adaptVillager(apiVillager) {
   const nameLocalized = toLocalizedNameObj(apiVillager.name, apiVillager.key || '');
   return {
     key: apiVillager.key,
+    source: apiVillager.source || 'vanilla',
     nameLocalized,
     name: pickLocalized(nameLocalized, apiVillager.key || ''),
     birthday: apiVillager.birthday,
