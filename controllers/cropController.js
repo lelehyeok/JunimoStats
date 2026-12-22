@@ -1,12 +1,26 @@
-import Crop, { SEASONS } from '../models/Crop.js';
+import Crop, { SEASONS, SOURCES } from '../models/Crop.js';
+
+function buildSourceFilter(edition) {
+  if (edition === 'vanilla') {
+    return { source: { $ne: 'sve' } };
+  }
+  return { $or: [{ source: { $in: ['vanilla', 'sve'] } }, { source: { $exists: false } }] };
+}
 
 export async function getCrops(req, res) {
   try {
-    const { season } = req.query;
-    const filter = {};
+    const { season, edition = 'vanilla' } = req.query || {};
+
+    if (typeof edition !== 'string' || !SOURCES.includes(edition)) {
+      return res
+        .status(400)
+        .json({ message: `edition debe ser una de: ${SOURCES.join(', ')}` });
+    }
+
+    const filter = buildSourceFilter(edition);
 
     if (season !== undefined) {
-      if (!SEASONS.includes(season)) {
+      if (typeof season !== 'string' || !SEASONS.includes(season)) {
         return res
           .status(400)
           .json({ message: `season debe ser una de: ${SEASONS.join(', ')}` });

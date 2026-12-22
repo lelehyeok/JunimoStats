@@ -1,9 +1,23 @@
-import Bundle, { ROOMS } from '../models/Bundle.js';
+import Bundle, { ROOMS, BUNDLE_EDITIONS } from '../models/Bundle.js';
+
+function buildEditionFilter(edition) {
+  if (edition === 'vanilla') {
+    return { $or: [{ edition: 'vanilla' }, { edition: { $exists: false } }] };
+  }
+  return { edition };
+}
 
 export async function getBundles(req, res) {
   try {
-    const { room } = req.query;
-    const filter = {};
+    const { room, edition = 'vanilla' } = req.query || {};
+
+    if (typeof edition !== 'string' || !BUNDLE_EDITIONS.includes(edition)) {
+      return res
+        .status(400)
+        .json({ message: `edition debe ser una de: ${BUNDLE_EDITIONS.join(', ')}` });
+    }
+
+    const filter = buildEditionFilter(edition);
 
     if (room !== undefined) {
       if (typeof room !== 'string' || !ROOMS.includes(room)) {
@@ -25,12 +39,23 @@ export async function getBundles(req, res) {
 
 export async function getBundleById(req, res) {
   try {
+    const { edition = 'vanilla' } = req.query || {};
+
+    if (typeof edition !== 'string' || !BUNDLE_EDITIONS.includes(edition)) {
+      return res
+        .status(400)
+        .json({ message: `edition debe ser una de: ${BUNDLE_EDITIONS.join(', ')}` });
+    }
+
     // evita que Number(bundleId) reciba texto, decimales o negativos
     if (!/^\d+$/.test(req.params.bundleId)) {
       return res.status(400).json({ message: 'bundleId debe ser un numero entero' });
     }
 
-    const bundle = await Bundle.findOne({ bundleId: Number(req.params.bundleId) })
+    const bundle = await Bundle.findOne({
+      bundleId: Number(req.params.bundleId),
+      ...buildEditionFilter(edition),
+    })
       .select('-_id -createdAt -updatedAt')
       .lean();
 
