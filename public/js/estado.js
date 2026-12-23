@@ -685,6 +685,8 @@ async function loadBundles(bundleEdition = state.bundleVariant, seq = null) {
 }
 
 async function loadEditionCatalogs(edition = 'vanilla', bundleVariant = edition) {
+  const prevEdition = state.edition;
+  const prevBundleVariant = state.bundleVariant;
   const nextEdition = normalizeCatalogEdition(edition);
   const nextBundleEdition = normalizeBundleEdition(bundleVariant, nextEdition);
   catalogLoadSeq += 1;
@@ -698,6 +700,26 @@ async function loadEditionCatalogs(edition = 'vanilla', bundleVariant = edition)
 
   if (seq !== catalogLoadSeq) {
     return { stale: true };
+  }
+
+  if (cropsRes.status === 'rejected') {
+    cropsLoadFailed = true;
+    if (nextEdition !== prevEdition) cropsCatalog = [];
+  }
+  if (villagersRes.status === 'rejected') {
+    villagersLoadFailed = true;
+    if (nextEdition !== prevEdition) {
+      villagers = [];
+      populateGiftOptions();
+    }
+  }
+  if (bundlesRes.status === 'rejected' || bundlesRes.value === false) {
+    bundlesLoadFailed = true;
+    if (nextBundleEdition !== prevBundleVariant) {
+      bundlesCatalog = [];
+      ccItems = [];
+      missingBundleItems = [];
+    }
   }
 
   state.edition = nextEdition;

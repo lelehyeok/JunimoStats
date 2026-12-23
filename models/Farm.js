@@ -49,7 +49,7 @@ const bundleProgressSchema = new mongoose.Schema(
 
 const availableItemSchema = new mongoose.Schema(
   {
-    itemId: { type: String, required: true, trim: true, maxlength: 64 },
+    itemId: { type: String, required: true, trim: true, maxlength: 128 },
     quality: { type: Number, enum: [0, 1, 2, 4], default: 0 },
     quantity: { type: Number, required: true, min: 1 },
   },
@@ -58,7 +58,7 @@ const availableItemSchema = new mongoose.Schema(
 
 const plannedCropSchema = new mongoose.Schema(
   {
-    seedId: { type: String, required: true, trim: true, maxlength: 64 },
+    seedId: { type: String, required: true, trim: true, maxlength: 128 },
     qty: { type: Number, required: true, min: 1 },
   },
   { _id: false }

@@ -189,7 +189,6 @@ saveFileInput.addEventListener('change', (e) => {
       farmSyncPending = false;
       farmSessionVersion += 1;
       sessionAtStart = farmSessionVersion;
-      state.farmToken = null;
       clearSeasonalFeedback();
       clearDependencyViewer();
       clearSaveError();
@@ -235,6 +234,7 @@ saveFileInput.addEventListener('change', (e) => {
       handleEditionCatalogLoadFailures(loadRes);
       catalogsLoaded = true;
 
+      state.farmToken = null;
       state.edition = detectedEdition;
       state.bundleVariant = detectedBundleVariant;
       if (editionSelect) editionSelect.value = detectedEdition;
@@ -703,6 +703,7 @@ refreshFarmHeaderLabels();
 refreshInitialSeasonLabels();
 
 renderSkillDropdowns();
+const bootSession = farmSessionVersion;
 const bootSeq = catalogLoadSeq;
 // allSettled en vez de all para que si falla un catálogo sigan cargando los otros dos
 Promise.allSettled([
@@ -725,7 +726,7 @@ Promise.allSettled([
     }
   }
 
-  if (!state.saveLoaded) {
+  if (bootSession === farmSessionVersion && !state.saveLoaded) {
     await loadSavedFarm();
   }
   syncAllViews();

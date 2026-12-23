@@ -428,10 +428,6 @@ function handleEditionCatalogLoadFailures(res) {
     villagersLoadFailed = true;
     console.error('No se pudieron cargar los aldeanos:', res.villagersRes.reason);
   }
-  if (res?.bundlesRes?.status === 'rejected') {
-    bundlesLoadFailed = true;
-    console.error('No se pudieron cargar los lotes del Centro Cívico:', res.bundlesRes.reason);
-  }
 }
 
 function applySavedFarm(farm) {
@@ -675,6 +671,7 @@ async function resetToFreeMode() {
 
   if (sessionAtStart !== farmSessionVersion) return;
 
+  // también revisa las filas cargadas por si una importación SVE previa falló a medias
   const needsVanillaReload =
     state.edition !== 'vanilla' ||
     state.bundleVariant !== 'vanilla' ||
@@ -737,6 +734,7 @@ async function resetToFreeMode() {
   if (bookCheckbox) bookCheckbox.checked = false;
   const ccBundleSelectEl = document.getElementById('cc-bundle-select');
   if (ccBundleSelectEl) ccBundleSelectEl.value = 'all';
+  if (saveFileInput) saveFileInput.value = '';
 
   setHudLocked(false);
   if (calcCurrentHeartsInput) calcCurrentHeartsInput.value = '3';
