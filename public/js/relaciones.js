@@ -43,7 +43,11 @@ function renderRelations() {
   const chestNormalizedNames = new Set();
   state.chestItems.forEach((chestName) => {
     const itemId = resolveGiftItemId(chestName);
-    if (itemId) chestItemIds.add(itemId);
+    if (itemId) {
+      // solo compara por itemId cuando está resuelto (evita colisiones como "Helado" 233 vs Ice_Cream_Sundae)
+      chestItemIds.add(itemId);
+      return;
+    }
     const displayNorm = normalizeText(resolveGiftDisplayName(chestName));
     if (displayNorm) chestNormalizedNames.add(displayNorm);
     const rawNorm = normalizeText(String(chestName || ''));
@@ -51,11 +55,19 @@ function renderRelations() {
   });
 
   const matches = visible.map((v) => {
-    const loved = v.loves.filter((gift) => {
-      if (gift.itemId && chestItemIds.has(String(gift.itemId))) return true;
-      return chestNormalizedNames.has(normalizeText(gift.name));
+    const seenNames = new Set();
+    const loved = [];
+    v.loves.forEach((gift) => {
+      const matched =
+        (gift.itemId && chestItemIds.has(String(gift.itemId))) ||
+        chestNormalizedNames.has(normalizeText(gift.name));
+      if (!matched) return;
+      const norm = normalizeText(gift.name);
+      if (seenNames.has(norm)) return;
+      seenNames.add(norm);
+      loved.push(gift.name);
     });
-    return { name: v.name, loved: loved.map((gift) => gift.name) };
+    return { name: v.name, loved };
   }).filter((m) => m.loved.length > 0);
 
   const cardsHtml = matches.length
@@ -73,15 +85,7 @@ function renderRelations() {
   // año de Stardew = 112 días (4 × 28); el módulo envuelve de invierno a primavera
   const seasonOrder = ['spring', 'summer', 'fall', 'winter'];
   const todayOfYear = seasonOrder.indexOf(state.season) * 28 + (state.day - 1);
-  const visibleWithBirthday = visible.filter(
-    (v) =>
-      v.birthday &&
-      typeof v.birthday.season === 'string' &&
-      seasonOrder.includes(v.birthday.season) &&
-      v.birthday.day !== null &&
-      v.birthday.day !== '' &&
-      Number.isFinite(Number(v.birthday.day))
-  );
+  const visibleWithBirthday = visible.filter(hasValidBirthday);
   const daysUntilBirthday = (v) => {
     const bdayOfYear = seasonOrder.indexOf(v.birthday.season) * 28 + (Number(v.birthday.day) - 1);
     return (bdayOfYear - todayOfYear + 112) % 112;
@@ -116,8 +120,17 @@ function renderRelations() {
               day: nextBday.birthday.day
             }));
     kpiNextBdayEl.textContent = `${nextBday.name} (${when})`;
+    const topLoves = [];
+    const seenTopLoves = new Set();
+    for (const gift of nextBday.loves) {
+      const norm = normalizeText(gift.name);
+      if (seenTopLoves.has(norm)) continue;
+      seenTopLoves.add(norm);
+      topLoves.push(gift.name);
+      if (topLoves.length >= 2) break;
+    }
     document.getElementById('kpi-next-bday-sub').textContent =
-      `${t('rel.lovesLabel')} ${nextBday.loves.slice(0, 2).map((gift) => gift.name).join(', ')}`;
+      `${t('rel.lovesLabel')} ${topLoves.join(', ')}`;
     if (kpiBdayCard) kpiBdayCard.classList.toggle('is-birthday-today', isToday);
   } else {
     kpiNextBdayEl.textContent = '—';
@@ -315,14 +328,7 @@ function updateHeartCalculator() {
     birthdayCheckbox.disabled = !isBirthdayToday;
     if (!isBirthdayToday) {
       birthdayCheckbox.checked = false;
-      const hasBday = Boolean(
-        villager?.birthday &&
-        typeof villager.birthday.season === 'string' &&
-        villager.birthday.day !== null &&
-        villager.birthday.day !== '' &&
-        Number.isFinite(Number(villager.birthday.day))
-      );
-      const bdayText = hasBday
+      const bdayText = hasValidBirthday(villager)
         ? t('rel.birthdaySeasonDay', {
             season: getSeasonName(villager.birthday.season),
             day: villager.birthday.day
@@ -380,12 +386,6 @@ function updateHeartCalculator() {
     lines.push(escapeHtml(t('rel.savedPointsExact', {
       points: saved.points,
       hearts: Math.floor(saved.points / 250)
-    })));
-  } else if (saved) {
-    lines.push(escapeHtml(t('rel.savedPointsSimulated', {
-      points: saved.points,
-      hearts: Math.floor(saved.points / 250),
-      simHearts: Math.floor(currentPts / 250)
     })));
   }
 
@@ -452,7 +452,7 @@ function updateHeartCalculator() {
       });
       const ownedLoves = villager.loves
         .filter((gift) => (qtyByItemId.get(gift.itemId) || 0) > 0)
-        // prioriza regalos propios antes que los 5 amores universales
+        // prioriza regalos propios antes que los amores universales
         .sort((a, b) => Number(UNIVERSAL_LOVE_IDS.has(a.itemId)) - Number(UNIVERSAL_LOVE_IDS.has(b.itemId)))
         .slice(0, 5)
         .map((gift) => `${gift.name} (x${qtyByItemId.get(gift.itemId)})`);
@@ -461,10 +461,16 @@ function updateHeartCalculator() {
       }
     }
 
-    const ideas = villager.loves
-      .filter((gift) => !UNIVERSAL_LOVE_IDS.has(gift.itemId))
-      .slice(0, 6)
-      .map((gift) => gift.name);
+    const ideas = [];
+    const seenIdeas = new Set();
+    for (const gift of villager.loves) {
+      if (UNIVERSAL_LOVE_IDS.has(gift.itemId)) continue;
+      const norm = normalizeText(gift.name);
+      if (seenIdeas.has(norm)) continue;
+      seenIdeas.add(norm);
+      ideas.push(gift.name);
+      if (ideas.length >= 6) break;
+    }
     if (ideas.length > 0) {
       lines.push(escapeHtml(t('rel.lovedGiftsList', { items: ideas.join(', ') })));
     }

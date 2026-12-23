@@ -88,6 +88,12 @@ function getCropName(crop) {
 function adaptCrop(apiCrop) {
   const typeByCategory = { '-75': 'veg', '-79': 'fruit', '-80': 'flower' };
   const nameLocalized = toLocalizedNameObj(apiCrop.name);
+  const minStack = Math.max(1, Number(apiCrop.harvestMinStack) || 1);
+  const maxStack = Math.max(minStack, Number(apiCrop.harvestMaxStack) || minStack);
+  const extraChance = Number(apiCrop.extraHarvestChance) || 0;
+  // rendimiento esperado segun Crop.cs: uniforme [min, max] + serie geometrica p/(1-p)
+  const expectedExtra = extraChance > 0 && extraChance < 1 ? extraChance / (1 - extraChance) : 0;
+  const yieldPerHarvest = (minStack + maxStack) / 2 + expectedExtra;
   return {
     id: apiCrop.seedId,
     harvestItemId: apiCrop.harvestItemId,
@@ -99,7 +105,7 @@ function adaptCrop(apiCrop) {
     sellPrice: apiCrop.basePrice,
     growDays: apiCrop.growthDays,
     regrow: apiCrop.regrowDays > 0 ? apiCrop.regrowDays : 0, // -1 en la API = una sola cosecha
-    yieldPerHarvest: apiCrop.harvestMinStack,
+    yieldPerHarvest,
     type: typeByCategory[apiCrop.harvestCategory] || 'other',
     seasons: apiCrop.seasons
   };
@@ -188,7 +194,7 @@ async function loadVillagers(edition = state.edition, seq = null) {
   return true;
 }
 
-// sin partida muestra los 34; con partida solo AlwaysShown (4) y los de friendshipData
+// sin partida muestra todos los aldeanos de la edición; con partida solo AlwaysShown y los de friendshipData
 function getVisibleVillagers() {
   return villagers.filter(
     (v) => state.metVillagers === null || v.socialTab === 'AlwaysShown' || state.metVillagers.has(v.key)
@@ -532,7 +538,6 @@ const CC_EXCLUDED_ROOMS = ['Abandoned Joja Mart'];
 const CC_AREA_ROOMS = ['Pantry', 'Crafts Room', 'Fish Tank', 'Boiler Room', 'Vault', 'Bulletin Board'];
 
 // códigos de calidad del XML (0 normal no lleva etiqueta)
-const QUALITY_LABELS = { 1: 'plata', 2: 'oro', 4: 'iridio' };
 const QUALITY_KEYS = { 1: 'cc.qualitySilver', 2: 'cc.qualityGold', 4: 'cc.qualityIridium' };
 
 function getQualityLabel(quality) {

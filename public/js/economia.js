@@ -120,20 +120,17 @@ function calcCropMetrics(crop, qty) {
   const normalUnitSell = calcUnitSellPrice(crop, 0);
   const fertQualityLevel = FERTILIZER_QUALITY_LEVEL[state.fertilizer] || 0;
   const farmingLevel = getEffectiveFarmingLevel();
-  let unitSell = normalUnitSell;
-  let revenuePerHarvest = normalUnitSell * crop.yieldPerHarvest;
 
-  // en cosecha múltiple (Grano de café x4, Arándano x3, Grosella x2) solo la 1.ª unidad recibe calidad
-  if (fertQualityLevel > 0 || farmingLevel > 0) {
-    const probs = getQualityProbabilities(farmingLevel, fertQualityLevel);
-    const expectedFirstUnit =
-      probs.pNormal * normalUnitSell +
-      probs.pSilver * calcUnitSellPrice(crop, 1) +
-      probs.pGold * calcUnitSellPrice(crop, 2) +
-      probs.pIridium * calcUnitSellPrice(crop, 4);
-    unitSell = Math.round(expectedFirstUnit);
-    revenuePerHarvest = expectedFirstUnit + (crop.yieldPerHarvest - 1) * normalUnitSell;
-  }
+  // en Stardew 1.6 (Crop.cs) incluso nivel 0 sin fertilizante tiene 1% oro + 1.98% plata;
+  // en cosecha múltiple (Grano de café x4, Arándano x3, Pepino SVE 2-3) solo la 1.ª unidad recibe calidad
+  const probs = getQualityProbabilities(farmingLevel, fertQualityLevel);
+  const expectedFirstUnit =
+    probs.pNormal * normalUnitSell +
+    probs.pSilver * calcUnitSellPrice(crop, 1) +
+    probs.pGold * calcUnitSellPrice(crop, 2) +
+    probs.pIridium * calcUnitSellPrice(crop, 4);
+  const unitSell = Math.round(expectedFirstUnit);
+  const revenuePerHarvest = expectedFirstUnit + Math.max(0, crop.yieldPerHarvest - 1) * normalUnitSell;
 
   const { daysRemaining, extraSeasons, lastSeason } = getCropDaysWindow(crop);
   const canHarvest = daysRemaining >= effectiveGrow;
@@ -215,7 +212,12 @@ function renderEconomyTable() {
     return;
   }
 
-  if (activeList.length === 0) {
+  // descarta entradas huérfanas antes del empty-state para evitar tabla vacía sin recomendación
+  const validEntries = activeList
+    .map((entry, idx) => ({ entry, idx, crop: catalog.find((c) => c.id === entry.id) }))
+    .filter((row) => Boolean(row.crop));
+
+  if (validEntries.length === 0) {
     const emptyMessage = state.season === 'winter'
       ? t('econ.emptyWinter')
       : t('econ.emptySeason');
@@ -254,9 +256,7 @@ function renderEconomyTable() {
   let bestCrop = null;
   let anyCanHarvest = false;
   let totalInvestment = 0;
-  tbody.innerHTML = activeList.map((entry, idx) => {
-    const crop = catalog.find((c) => c.id === entry.id);
-    if (!crop) return '';
+  tbody.innerHTML = validEntries.map(({ entry, idx, crop }) => {
     const m = calcCropMetrics(crop, entry.qty);
     totalInvestment += m.totalCost;
     if (m.canHarvest) anyCanHarvest = true;
@@ -354,7 +354,7 @@ document.getElementById('add-crop-form').addEventListener('submit', (e) => {
   const existing = list.find((c) => c.id === cropId);
 
   if (existing) {
-    existing.qty += qty;
+    existing.qty = Math.min(999, existing.qty + qty);
   } else {
     list.push({ id: cropId, qty });
   }
@@ -486,8 +486,8 @@ function drawScatterChart() {
   const yToCanvas = (val) => padTop + plotH - ((val - minY) / rangeY) * plotH;
   const accentColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#d948a0';
 
+  const zeroY = minY < 0 ? yToCanvas(0) : null;
   if (minY < 0) {
-    const zeroY = yToCanvas(0);
     ctx.fillStyle = 'rgba(184, 41, 47, 0.08)';
     ctx.fillRect(padLeft + 1, zeroY, plotW - 1, padTop + plotH - zeroY - 1);
   }
@@ -510,9 +510,12 @@ function drawScatterChart() {
     ctx.lineTo(gx, padTop + plotH - 1);
     ctx.stroke();
 
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${formatNumber(Math.round(valY))}g/d`, padLeft - 6, gy);
+    // evita superponer la etiqueta del tick con la línea roja 0g/d
+    if (zeroY === null || Math.abs(gy - zeroY) >= 14) {
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${formatNumber(Math.round(valY))}${t('econ.unitPerDay')}`, padLeft - 6, gy);
+    }
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -520,7 +523,6 @@ function drawScatterChart() {
   }
 
   if (minY < 0) {
-    const zeroY = yToCanvas(0);
     ctx.save();
     ctx.strokeStyle = 'rgba(184, 41, 47, 0.5)';
     ctx.lineWidth = 1.5;
@@ -533,7 +535,7 @@ function drawScatterChart() {
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#b8292f';
-    ctx.fillText('0g/d', padLeft - 6, zeroY);
+    ctx.fillText(`0${t('econ.unitPerDay')}`, padLeft - 6, zeroY);
   }
 
   ctx.font = '18px VT323, monospace';
@@ -542,7 +544,7 @@ function drawScatterChart() {
     const py = Math.min(padTop + plotH - 7, Math.max(padTop + 7, yToCanvas(pt.y)));
     const sign = pt.y > 0 ? '+' : '';
     const prefix = pt.isBest ? '★ ' : '';
-    const label = `${prefix}${pt.name} (${sign}${pt.y}g/d)`;
+    const label = `${prefix}${pt.name} (${sign}${formatNumber(pt.y)}${t('econ.unitPerDay')})`;
     const labelW = ctx.measureText(label).width;
     const spaceRight = Math.max(0, cssW - 6 - (px + 10));
     const spaceLeft = Math.max(0, (px - 10) - padLeft - 4);
@@ -644,14 +646,20 @@ function showChartTooltip(hit, container) {
   `;
   tooltip.hidden = false;
 
+  const cStyles = getComputedStyle(container);
+  const cPadLeft = parseFloat(cStyles.paddingLeft) || 0;
+  const cPadTop = parseFloat(cStyles.paddingTop) || 0;
+  const tipPx = px + cPadLeft;
+  const tipPy = py + cPadTop;
+
   const pad = 8;
   const tipW = tooltip.offsetWidth || 210;
   const tipH = tooltip.offsetHeight || 90;
   const maxLeft = Math.max(pad, container.clientWidth - tipW - pad);
   const maxTop = Math.max(pad, container.clientHeight - tipH - pad);
-  let left = px + 18;
-  if (left > maxLeft) left = Math.max(pad, px - tipW - 10);
-  let top = py - tipH / 2;
+  let left = tipPx + 18;
+  if (left > maxLeft) left = Math.max(pad, tipPx - tipW - 10);
+  let top = tipPy - tipH / 2;
   top = Math.min(maxTop, Math.max(pad, top));
   tooltip.style.left = `${Math.round(left)}px`;
   tooltip.style.top = `${Math.round(top)}px`;

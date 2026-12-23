@@ -1,17 +1,43 @@
-function getChestStockForCcItem(item) {
+// pre-indexa cofres por itemId -> Map<calidad, cantidad> para O(1) por fila del Centro Cívico
+function buildAvailableItemsIndex() {
+  const index = new Map();
+  if (!Array.isArray(state.availableItems) || state.availableItems.length === 0) return index;
+  state.availableItems.forEach((entry) => {
+    const id = entry?.itemId;
+    const qty = entry?.quantity || 0;
+    if (!id || qty <= 0) return;
+    const q = entry.quality || 0;
+    let byQuality = index.get(id);
+    if (!byQuality) {
+      byQuality = new Map();
+      index.set(id, byQuality);
+    }
+    byQuality.set(q, (byQuality.get(q) || 0) + qty);
+  });
+  return index;
+}
+
+function getChestStockForCcItem(item, stockIndex = null) {
   if (!item || item.done) return null;
   if (item.isGold && item.goldCost !== null) {
     return state.budget >= item.goldCost
       ? { status: 'ready', label: t('cc.canAfford') }
       : null;
   }
-  if (!Array.isArray(state.availableItems) || state.availableItems.length === 0) return null;
+  const index = stockIndex || buildAvailableItemsIndex();
+  const byQuality = index.get(item.itemId);
+  if (!byQuality || byQuality.size === 0) return null;
+
   const minQ = item.minQuality || 0;
   const requiredQty = item.quantity || 1;
+  // en Stardew 1.6 las ranuras con quantity > 1 exigen un solo stack de la misma calidad (>= minQuality)
   let have = 0;
-  state.availableItems.forEach((entry) => {
-    if (entry.itemId === item.itemId && (entry.quality || 0) >= minQ) {
-      have += entry.quantity || 0;
+  byQuality.forEach((qty, q) => {
+    if (q < minQ) return;
+    if (requiredQty > 1) {
+      if (qty > have) have = qty;
+    } else {
+      have += qty;
     }
   });
   if (have <= 0) return null;
@@ -21,9 +47,9 @@ function getChestStockForCcItem(item) {
   return { status: 'partial', label: t('cc.inChestsPartial', { have, required: requiredQty }) };
 }
 
-function renderCcStockBadge(item, isBundleComplete = false) {
+function renderCcStockBadge(item, isBundleComplete = false, stockIndex = null) {
   if (isBundleComplete) return '';
-  const stock = getChestStockForCcItem(item);
+  const stock = getChestStockForCcItem(item, stockIndex);
   if (!stock) return '';
   const cls = stock.status === 'ready' ? 'is-ready' : 'is-partial';
   return `<span class="cc-stock-badge ${cls}">${escapeHtml(stock.label)}</span>`;
@@ -156,6 +182,10 @@ function showSeasonalFeedback(message, { undoItem = null, isUndo = false } = {})
         // espera 380ms para mostrar "¡Obtenido!" antes de quitar la fila
         clearTimeout(seasonalRerenderTimer);
         seasonalRerenderTimer = null;
+        if (!getAllCcRows().includes(undoItem)) {
+          clearSeasonalFeedback();
+          return;
+        }
         undoItem.done = false;
         renderCommunityCenter();
         scheduleFarmSync();
@@ -244,6 +274,7 @@ function renderCommunityCenter() {
   }
 
   const bundleStats = getBundleStats();
+  const stockIndex = buildAvailableItemsIndex();
   const totalBundles = bundleStats.size;
   const completeBundles = [...bundleStats.values()].filter((s) => s.complete).length;
   const pct = Math.round((completeBundles / totalBundles) * 100);
@@ -276,7 +307,7 @@ function renderCommunityCenter() {
       <label>
         <input type="checkbox" data-cc-toggle="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''}>
         <span class="item-info">
-          <span class="cc-item-head"><strong>${escapeHtml(item.name)}</strong>${renderCcStockBadge(item)}</span>
+          <span class="cc-item-head"><strong>${escapeHtml(item.name)}</strong>${renderCcStockBadge(item, false, stockIndex)}</span>
           <small>${escapeHtml(item.bundle)} · ${escapeHtml(item.note)}</small>
         </span>
       </label>
@@ -400,7 +431,7 @@ function renderCommunityCenter() {
       <label ${isLocked ? `title="${escapeHtml(t('cc.lockedFromSaveTitle'))}"` : ''}>
         <input type="checkbox" data-cc-toggle="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
         <span class="item-info">
-          <span class="cc-item-head"><strong>${escapeHtml(item.name)} (${escapeHtml(ccSeasonLabel(item))})</strong>${renderCcStockBadge(item, isBundleDone)}</span>
+          <span class="cc-item-head"><strong>${escapeHtml(item.name)} (${escapeHtml(ccSeasonLabel(item))})</strong>${renderCcStockBadge(item, isBundleDone, stockIndex)}</span>
           <small>${escapeHtml(item.bundle)} · ${escapeHtml(item.note)}</small>
         </span>
       </label>

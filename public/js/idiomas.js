@@ -217,8 +217,6 @@ const I18N_MESSAGES = {
     'rel.bdayTodayTooltip': '¡Hoy es el cumpleaños de {name}!',
     'rel.bookSuffix': ' · incluye +10% de Amistad 101',
     'rel.savedPointsExact': 'Según tu partida tienes {points} puntos ({hearts} corazones).',
-    'rel.savedPointsSimulated':
-      'En tu partida tienes {points} puntos ({hearts} corazones); simulando desde {simHearts}.',
     'rel.capReached': 'Ya alcanzaste el tope actual de {cap} corazones.',
     'rel.goalReached': 'Ya alcanzaste esa meta de corazones.',
     'rel.bdayGiftOnly':
@@ -545,8 +543,6 @@ const I18N_MESSAGES = {
     'rel.bdayTodayTooltip': "Today is {name}'s birthday!",
     'rel.bookSuffix': ' · includes +10% from Friendship 101',
     'rel.savedPointsExact': 'In your save you have {points} points ({hearts} hearts).',
-    'rel.savedPointsSimulated':
-      'In your save you have {points} points ({hearts} hearts); simulating from {simHearts}.',
     'rel.capReached': 'You have already reached the current cap of {cap} hearts.',
     'rel.goalReached': 'You have already reached that heart goal.',
     'rel.bdayGiftOnly':

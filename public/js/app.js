@@ -24,6 +24,11 @@ async function applyEditionChange(nextEdition) {
   catalogsLoaded = true;
   if (editionSelect) editionSelect.value = state.edition;
   pruneInvalidSimulatedCrops();
+  if (villagers.length > 0 && Array.isArray(state.chestItems)) {
+    // depura etiquetas exclusivas de SVE al cambiar a Vanilla en modo libre
+    state.chestItems = state.chestItems.filter((item) => resolveGiftInput(item) !== null);
+  }
+  clearSeasonalFeedback();
   clearDependencyViewer();
   const ccBundleSelectEl = document.getElementById('cc-bundle-select');
   if (ccBundleSelectEl && ccBundleSelectEl.value !== 'all') {
