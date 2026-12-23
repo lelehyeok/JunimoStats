@@ -41,7 +41,18 @@ export async function getCrops(req, res) {
 
 export async function getCropBySeedId(req, res) {
   try {
-    const crop = await Crop.findOne({ seedId: req.params.seedId })
+    const { edition = 'vanilla' } = req.query || {};
+
+    if (typeof edition !== 'string' || !SOURCES.includes(edition)) {
+      return res
+        .status(400)
+        .json({ message: `edition debe ser una de: ${SOURCES.join(', ')}` });
+    }
+
+    const crop = await Crop.findOne({
+      seedId: req.params.seedId,
+      ...buildSourceFilter(edition),
+    })
       .select('-_id -createdAt -updatedAt')
       .lean();
 

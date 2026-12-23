@@ -28,6 +28,13 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (req.secure || forwardedProto === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
 // el XML (~7 MB) nunca se sube, solo el JSON extraído de la partida
@@ -35,6 +42,11 @@ app.use(express.json({ limit: '512kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 let cachedPromise = null;
+
+// listener permanente para evitar Unhandled 'error' event ante cortes de socket/failover en Atlas
+mongoose.connection.on('error', (error) => {
+  console.error('Error en la conexión de MongoDB Atlas:', error);
+});
 
 // reutiliza la conexión en Vercel y cachea la promesa para no abrir dos en arranque frío
 function waitForMongooseEvent(eventName, timeoutMs = 5000) {
@@ -87,7 +99,7 @@ async function connectDB() {
   return cachedPromise;
 }
 
-// /api/health responde 503 degradado si Atlas no conecta, antes del middleware global 500
+// /api/health responde 503 degradado si Atlas no conecta, antes del middleware global de /api
 app.get('/api/health', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
@@ -113,7 +125,7 @@ app.use('/api', async (req, res, next) => {
     next();
   } catch (error) {
     console.error('Error al conectar a la base de datos:', error);
-    res.status(500).json({
+    res.status(503).json({
       ok: false,
       message: 'Error de conexión con MongoDB Atlas',
     });

@@ -2,6 +2,14 @@ import Villager from '../models/Villager.js';
 import { SEASONS, SOURCES } from '../models/Crop.js';
 
 const MAX_LOVES_FILTER = 200; // hay 143 regalos distintos en el catalogo; tope de 200 evita queries gigantes
+const ES_COLLATOR = new Intl.Collator('es'); // ordena acentos y Ñ en Node para no inutilizar los indices de MongoDB
+
+function buildSourceFilter(isSve) {
+  if (isSve) {
+    return { $or: [{ source: { $in: ['vanilla', 'sve'] } }, { source: { $exists: false } }] };
+  }
+  return { source: { $ne: 'sve' } };
+}
 
 /**
  * Devuelve una copia limpia del aldeano sin `sveOverrides` y, cuando `isSve` es true,
@@ -72,22 +80,19 @@ export async function getVillagers(req, res) {
       }
     }
 
-    if (isSve) {
-      const sourceOr = [
-        { source: { $in: ['vanilla', 'sve'] } },
-        { source: { $exists: false } },
+    const sourceFilter = buildSourceFilter(isSve);
+    if (isSve && itemIds) {
+      filter.$and = [
+        sourceFilter,
+        {
+          $or: [
+            { 'loves.itemId': { $in: itemIds } },
+            { 'sveOverrides.extraLoves.itemId': { $in: itemIds } },
+          ],
+        },
       ];
-      if (itemIds) {
-        const lovesOr = [
-          { 'loves.itemId': { $in: itemIds } },
-          { 'sveOverrides.extraLoves.itemId': { $in: itemIds } },
-        ];
-        filter.$and = [{ $or: sourceOr }, { $or: lovesOr }];
-      } else {
-        filter.$or = sourceOr;
-      }
     } else {
-      filter.source = { $ne: 'sve' };
+      Object.assign(filter, sourceFilter);
       if (itemIds) {
         filter['loves.itemId'] = { $in: itemIds };
       }
@@ -99,10 +104,11 @@ export async function getVillagers(req, res) {
 
     const villagers = await Villager.find(filter)
       .select(projection)
-      .sort({ 'name.es': 1 })
-      .collation({ locale: 'es' }) // collation 'es' para ordenar acentos y Ñ
       .lean();
-    res.json(villagers.map((villager) => applySveVillagerView(villager, isSve)));
+    const result = villagers
+      .map((villager) => applySveVillagerView(villager, isSve))
+      .sort((a, b) => ES_COLLATOR.compare(a.name?.es ?? '', b.name?.es ?? ''));
+    res.json(result);
   } catch (error) {
     console.error('Error al obtener los aldeanos:', error);
     res.status(500).json({ message: 'Error al obtener los aldeanos' });
@@ -123,7 +129,10 @@ export async function getVillagerByKey(req, res) {
       ? '-_id -createdAt -updatedAt -loveTags'
       : '-_id -createdAt -updatedAt -loveTags -sveOverrides';
 
-    const villager = await Villager.findOne({ key: req.params.key })
+    const villager = await Villager.findOne({
+      key: req.params.key,
+      ...buildSourceFilter(isSve),
+    })
       .select(projection)
       .lean();
 

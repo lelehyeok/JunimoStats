@@ -47,13 +47,18 @@ export async function getBundleById(req, res) {
         .json({ message: `edition debe ser una de: ${BUNDLE_EDITIONS.join(', ')}` });
     }
 
-    // evita que Number(bundleId) reciba texto, decimales o negativos
-    if (!/^\d+$/.test(req.params.bundleId)) {
+    const rawId = req.params.bundleId;
+    // evita texto, decimales, negativos, ceros a la izquierda ("001") e Infinity
+    if (!/^(0|[1-9]\d*)$/.test(rawId)) {
+      return res.status(400).json({ message: 'bundleId debe ser un numero entero' });
+    }
+    const bundleId = Number(rawId);
+    if (!Number.isSafeInteger(bundleId)) {
       return res.status(400).json({ message: 'bundleId debe ser un numero entero' });
     }
 
     const bundle = await Bundle.findOne({
-      bundleId: Number(req.params.bundleId),
+      bundleId,
       ...buildEditionFilter(edition),
     })
       .select('-_id -createdAt -updatedAt')

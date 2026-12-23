@@ -28,10 +28,15 @@ const maxArray = (limit, field) => ({
   message: `${field} no puede superar ${limit} elementos`,
 });
 
+const isInteger = (field) => ({
+  validator: Number.isInteger,
+  message: `${field} debe ser un numero entero`,
+});
+
 const friendshipEntrySchema = new mongoose.Schema(
   {
     villagerKey: { type: String, required: true, trim: true, maxlength: 64 },
-    points: { type: Number, required: true, min: 0 },
+    points: { type: Number, required: true, min: 0, validate: isInteger('points') },
     status: { type: String, default: null, trim: true, maxlength: 32 }, // Friendly, Dating, Married...
   },
   { _id: false }
@@ -39,7 +44,7 @@ const friendshipEntrySchema = new mongoose.Schema(
 
 const bundleProgressSchema = new mongoose.Schema(
   {
-    bundleId: { type: Number, required: true },
+    bundleId: { type: Number, required: true, min: 0, validate: isInteger('bundleId') },
     itemsDone: { type: [Boolean], default: [], validate: maxArray(16, 'itemsDone') },
     // items que ya venian entregados en el XML para mantenerlos bloqueados al recargar
     itemsLocked: { type: [Boolean], default: [], validate: maxArray(16, 'itemsLocked') },
@@ -50,8 +55,8 @@ const bundleProgressSchema = new mongoose.Schema(
 const availableItemSchema = new mongoose.Schema(
   {
     itemId: { type: String, required: true, trim: true, maxlength: 128 },
-    quality: { type: Number, enum: [0, 1, 2, 4], default: 0 },
-    quantity: { type: Number, required: true, min: 1 },
+    quality: { type: Number, required: true, enum: [0, 1, 2, 4], default: 0 },
+    quantity: { type: Number, required: true, min: 1, validate: isInteger('quantity') },
   },
   { _id: false }
 );
@@ -59,7 +64,7 @@ const availableItemSchema = new mongoose.Schema(
 const plannedCropSchema = new mongoose.Schema(
   {
     seedId: { type: String, required: true, trim: true, maxlength: 128 },
-    qty: { type: Number, required: true, min: 1 },
+    qty: { type: Number, required: true, min: 1, validate: isInteger('qty') },
   },
   { _id: false }
 );
@@ -76,24 +81,27 @@ const farmSchema = new mongoose.Schema(
     playerName: { type: String, default: '', trim: true, maxlength: 80 },
     gameVersion: { type: String, default: null, trim: true, maxlength: 32 },
 
-    season: { type: String, enum: SEASONS, default: 'spring' },
-    day: { type: Number, default: 1, min: 1, max: 28 },
-    year: { type: Number, default: 1, min: 1 },
-    weather: { type: String, enum: WEATHERS, default: 'sunny' },
-    money: { type: Number, default: 0, min: 0 },
+    season: { type: String, required: true, enum: SEASONS, default: 'spring' },
+    day: { type: Number, required: true, default: 1, min: 1, max: 28, validate: isInteger('day') },
+    year: { type: Number, required: true, default: 1, min: 1, validate: isInteger('year') },
+    weather: { type: String, required: true, enum: WEATHERS, default: 'sunny' },
+    money: { type: Number, required: true, default: 0, min: 0, validate: isInteger('money') },
 
     professions: {
       type: [String],
       enum: PROFESSION_SLUGS,
       default: [],
-      validate: maxArray(10, 'professions'),
+      validate: {
+        validator: (v) => Array.isArray(v) && v.length <= 10 && new Set(v).size === v.length,
+        message: 'professions no puede superar 10 elementos ni contener duplicados',
+      },
     },
     skillLevels: {
-      farming: { type: Number, default: 0, min: 0, max: 10 },
-      mining: { type: Number, default: 0, min: 0, max: 10 },
-      foraging: { type: Number, default: 0, min: 0, max: 10 },
-      fishing: { type: Number, default: 0, min: 0, max: 10 },
-      combat: { type: Number, default: 0, min: 0, max: 10 },
+      farming: { type: Number, required: true, default: 0, min: 0, max: 10, validate: isInteger('skillLevels.farming') },
+      mining: { type: Number, required: true, default: 0, min: 0, max: 10, validate: isInteger('skillLevels.mining') },
+      foraging: { type: Number, required: true, default: 0, min: 0, max: 10, validate: isInteger('skillLevels.foraging') },
+      fishing: { type: Number, required: true, default: 0, min: 0, max: 10, validate: isInteger('skillLevels.fishing') },
+      combat: { type: Number, required: true, default: 0, min: 0, max: 10, validate: isInteger('skillLevels.combat') },
     },
 
     friendship: { type: [friendshipEntrySchema], default: [], validate: maxArray(100, 'friendship') },
@@ -120,20 +128,22 @@ const farmSchema = new mongoose.Schema(
       validate: {
         validator: (v) =>
           v === null ||
-          (Array.isArray(v) && v.length <= 300 && v.every((item) => typeof item === 'string' && item.length <= 80)),
-        message: 'chestItems supera el límite permitido',
+          (Array.isArray(v) &&
+            v.length <= 300 &&
+            v.every((item) => typeof item === 'string' && item.trim().length > 0 && item.length <= 80)),
+        message: 'chestItems supera el límite permitido o contiene etiquetas vacías',
       },
     },
-    // true si <bundleData> del XML no coincide con el vanilla
-    modsDetected: { type: Boolean, default: false },
-    edition: { type: String, enum: FARM_EDITIONS, default: 'vanilla' },
-    bundleVariant: { type: String, enum: BUNDLE_VARIANTS, default: 'vanilla' },
+    // true si <bundleData> del XML no coincide con el catalogo vanilla ni SVE
+    modsDetected: { type: Boolean, required: true, default: false },
+    edition: { type: String, required: true, enum: FARM_EDITIONS, default: 'vanilla' },
+    bundleVariant: { type: String, required: true, enum: BUNDLE_VARIANTS, default: 'vanilla' },
     // libro "Amistad 101" leido (+10% pts de amistad)
-    hasFriendshipBook: { type: Boolean, default: false },
+    hasFriendshipBook: { type: Boolean, required: true, default: false },
 
     simulations: {
-      processType: { type: String, enum: PROCESS_TYPES, default: 'raw' },
-      fertilizer: { type: String, enum: FERTILIZER_TYPES, default: 'none' },
+      processType: { type: String, required: true, enum: PROCESS_TYPES, default: 'raw' },
+      fertilizer: { type: String, required: true, enum: FERTILIZER_TYPES, default: 'none' },
       cropsBySeason: {
         spring: { type: [plannedCropSchema], default: [], validate: maxArray(100, 'cropsBySeason.spring') },
         summer: { type: [plannedCropSchema], default: [], validate: maxArray(100, 'cropsBySeason.summer') },

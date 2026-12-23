@@ -30,6 +30,53 @@ const ALLOWED_FIELDS = [
 // rutas que el esquema permite explicitamente en null; cualquier otro null (incluso en arreglos) se rechaza
 const NULLABLE_PATHS = new Set(['gameId', 'gameVersion', 'chestItems', 'friendship[].status']);
 
+// campos de Farm que deben llegar como Array para evitar que Mongoose envuelva escalares solos
+const ARRAY_PATHS = new Set([
+  'professions',
+  'friendship',
+  'availableItems',
+  'chestItems',
+  'communityCenter.areasComplete',
+  'communityCenter.bundles',
+  'communityCenter.bundles[].itemsDone',
+  'communityCenter.bundles[].itemsLocked',
+  'simulations.cropsBySeason.spring',
+  'simulations.cropsBySeason.summer',
+  'simulations.cropsBySeason.fall',
+  'simulations.cropsBySeason.winter',
+]);
+
+// rutas numericas y booleanas que deben llegar con tipo JSON estricto (evita coerciones como "" -> null, "   " -> 0, true -> 1, "true" -> true)
+const NUMERIC_PATHS = new Set([
+  'day',
+  'year',
+  'money',
+  'skillLevels.farming',
+  'skillLevels.mining',
+  'skillLevels.foraging',
+  'skillLevels.fishing',
+  'skillLevels.combat',
+  'friendship[].points',
+  'communityCenter.bundles[].bundleId',
+  'availableItems[].quality',
+  'availableItems[].quantity',
+  'simulations.cropsBySeason.spring[].qty',
+  'simulations.cropsBySeason.summer[].qty',
+  'simulations.cropsBySeason.fall[].qty',
+  'simulations.cropsBySeason.winter[].qty',
+]);
+
+const BOOLEAN_PATHS = new Set([
+  'modsDetected',
+  'hasFriendshipBook',
+  'communityCenter.areasComplete[]',
+  'communityCenter.bundles[].itemsDone[]',
+  'communityCenter.bundles[].itemsLocked[]',
+]);
+
+// profundidad maxima legitima de Farm es 5 (simulations.cropsBySeason.<estacion>[i].seedId); 8 deja margen sin riesgo de stack overflow
+const MAX_PAYLOAD_DEPTH = 8;
+
 // contenedores planos de Farm: en PUT se aplanan con dot-notation para no pisar campos hermanos
 const NESTED_CONTAINER_SCHEMAS = {
   skillLevels: ['farming', 'mining', 'foraging', 'fishing', 'combat'],
@@ -79,20 +126,46 @@ function pickFarmFields(body) {
   return data;
 }
 
-function hasDisallowedNulls(data) {
-  const check = (value, fieldPath) => {
-    if (value === null) return !NULLABLE_PATHS.has(fieldPath);
+// recorrido iterativo: rechaza profundidad >8, nulls no permitidos, escalares en arrays y tipos JSON no numericos/booleanos
+function hasInvalidPayloadStructure(data) {
+  const stack = [{ value: data, fieldPath: '', depth: 0 }];
+  while (stack.length > 0) {
+    const { value, fieldPath, depth } = stack.pop();
+    if (depth > MAX_PAYLOAD_DEPTH) return true;
+    if (value === null) {
+      if (!NULLABLE_PATHS.has(fieldPath)) return true;
+      continue;
+    }
+    if (ARRAY_PATHS.has(fieldPath) && !Array.isArray(value)) {
+      return true;
+    }
+    if (NUMERIC_PATHS.has(fieldPath) && (typeof value !== 'number' || !Number.isFinite(value))) {
+      return true;
+    }
+    if (BOOLEAN_PATHS.has(fieldPath) && typeof value !== 'boolean') {
+      return true;
+    }
     if (Array.isArray(value)) {
-      return value.some((item) => check(item, `${fieldPath}[]`));
+      const itemPath = `${fieldPath}[]`;
+      for (let i = 0; i < value.length; i += 1) {
+        const item = value[i];
+        if (item === undefined) continue;
+        stack.push({ value: item, fieldPath: itemPath, depth: depth + 1 });
+      }
+      continue;
     }
     if (isPlainObject(value)) {
-      return Object.entries(value).some(
-        ([k, v]) => v !== undefined && check(v, fieldPath ? `${fieldPath}.${k}` : k)
-      );
+      for (const [k, v] of Object.entries(value)) {
+        if (v === undefined) continue;
+        stack.push({
+          value: v,
+          fieldPath: fieldPath ? `${fieldPath}.${k}` : k,
+          depth: depth + 1,
+        });
+      }
     }
-    return false;
-  };
-  return check(data, '');
+  }
+  return false;
 }
 
 function validateNestedContainers(data) {
@@ -106,7 +179,7 @@ function validateNestedContainers(data) {
 function buildUpdateSet(body) {
   const picked = pickFarmFields(body);
   if (!picked) return { error: 'El cuerpo debe ser un objeto JSON valido' };
-  if (hasDisallowedNulls(picked)) return { error: 'Datos de granja inválidos' };
+  if (hasInvalidPayloadStructure(picked)) return { error: 'Datos de granja inválidos' };
   const updates = {};
   for (const [field, value] of Object.entries(picked)) {
     if (Object.hasOwn(NESTED_CONTAINER_SCHEMAS, field)) {
@@ -126,7 +199,7 @@ export async function createFarm(req, res) {
     if (!data) {
       return res.status(400).json({ message: 'El cuerpo debe ser un objeto JSON valido' });
     }
-    if (hasDisallowedNulls(data) || !validateNestedContainers(data)) {
+    if (hasInvalidPayloadStructure(data) || !validateNestedContainers(data)) {
       return res.status(400).json({ message: 'Datos de granja inválidos' });
     }
 
