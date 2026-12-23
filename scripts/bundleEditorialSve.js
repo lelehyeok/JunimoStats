@@ -4,12 +4,12 @@ export const SVE_ITEM_EDITORIAL = {
   'FlashShifter.StardewValleyExpandedCP_Amber': {
     note: 'Artefacto · Puntos de artefacto (todo el año) o tiendas Junimo',
     deps: [
-      'Cavar con la azada en puntos de artefacto (33 % en Cima de los Aventureros; también en Montaña, Minas, Vías del tren, Bosque, Granja y Viñedo Luna Azul)',
+      'Cavar con la azada en puntos de artefacto (33 % en Cima de los Aventureros; también en Montaña, Minas, Vías del tren, Bosque, Remanso, Granja y Viñedo Luna Azul)',
       'Alternativa: comprarlo en la tienda del Junimo rojo o de Jace (10.000o)',
     ],
     noteEn: 'Artifact · Artifact spots (year-round) or Junimo vendors',
     depsEn: [
-      'Hoe artifact spots (33% chance at Adventurer Summit; also Mountain, The Mines, Railroad, Forest, Farm, and Blue Moon Vineyard)',
+      'Hoe artifact spots (33% chance at Adventurer Summit; also Mountain, The Mines, Railroad, Forest, Backwoods, Farm, and Blue Moon Vineyard)',
       'Alternative: buy it from the Red Junimo or Jace vendor (10,000g)',
     ],
   },
@@ -132,13 +132,15 @@ export const SVE_ITEM_EDITORIAL = {
     ],
   },
   'FlashShifter.StardewValleyExpandedCP_Frog': {
-    note: 'Lago de la montaña · Primavera y Verano · 18:00 a 2:00 · Solo con lluvia',
+    note: 'Lago de la montaña · Primavera y Verano · 18:00 a 2:00 · Solo con lluvia · Pesca Niv. 5',
     deps: [
+      'Alcanzar Nivel 5 de Pesca (requisito mínimo en SVE)',
       'Esperar un día de lluvia en Primavera o Verano',
       'Ir al Lago de la montaña y pescar entre 18:00 y 2:00',
     ],
-    noteEn: 'Mountain Lake · Spring & Summer · 6:00 PM - 2:00 AM · Rainy only',
+    noteEn: 'Mountain Lake · Spring & Summer · 6:00 PM - 2:00 AM · Rainy only · Fishing Lv. 5',
     depsEn: [
+      'Reach Fishing Level 5 (minimum level required in SVE)',
       'Wait for a Rainy day in Spring or Summer',
       'Go to Mountain Lake and fish between 6:00 PM and 2:00 AM',
     ],
@@ -170,13 +172,15 @@ export const SVE_ITEM_EDITORIAL = {
     ],
   },
   'FlashShifter.StardewValleyExpandedCP_King_Salmon': {
-    note: 'Bosque Tizón Occidental · Primavera y Verano · 6:00 a 20:00 · Cualquier clima',
+    note: 'Bosque Tizón Occidental · Primavera y Verano · 6:00 a 20:00 · Pesca Niv. 8',
     deps: [
+      'Alcanzar Nivel 8 de Pesca (requisito mínimo en SVE)',
       'Ir al Bosque Tizón Occidental (al oeste del Bosque Tizón) en Primavera o Verano',
       'Pescar entre 6:00 y 20:00 en cualquier clima (pez difícil, dificultad 80)',
     ],
-    noteEn: 'Western Cindersap Forest · Spring & Summer · 6:00 AM - 8:00 PM · Any weather',
+    noteEn: 'Western Cindersap Forest · Spring & Summer · 6:00 AM - 8:00 PM · Fishing Lv. 8',
     depsEn: [
+      'Reach Fishing Level 8 (minimum level required in SVE)',
       'Go to Western Cindersap Forest (west of Cindersap Forest) in Spring or Summer',
       'Fish between 6:00 AM and 8:00 PM in any weather (challenging catch, difficulty 80)',
     ],
@@ -209,13 +213,13 @@ export const SVE_ITEM_EDITORIAL = {
     note: 'Platillo cocinado · Receta en el Salón Fruta Estelar (5.000o)',
     deps: [
       'Comprar la receta Tarta de bayas mixtas a Gus (5.000o) y tener la cocina de la casa',
-      'Reunir 1 Fresa, 1 Baya Salal, 1 Mora y 1 Gayuba (Bosque Secreto en Invierno)',
+      'Reunir 1 Fresa, 1 Baya Salal (cultivada desde Semilla de arbusto en Primavera-Verano), 1 Mora y 1 Gayuba (Bosque Secreto en Invierno)',
       'Cocinarla junto con 1 de Azúcar y 1 de Harina de trigo',
     ],
     noteEn: 'Cooked dish · Recipe at The Stardrop Saloon (5,000g)',
     depsEn: [
       'Buy the Mixed Berry Pie recipe from Gus (5,000g) and have the Farmhouse Kitchen upgrade',
-      'Gather 1 Strawberry, 1 Salal Berry, 1 Blackberry, and 1 Bearberry (Secret Woods in Winter)',
+      'Gather 1 Strawberry, 1 Salal Berry (grown from a Shrub Seed in Spring-Summer), 1 Blackberry, and 1 Bearberry (Secret Woods in Winter)',
       'Cook it together with 1 Sugar and 1 Wheat Flour',
     ],
   },
@@ -223,12 +227,12 @@ export const SVE_ITEM_EDITORIAL = {
     note: 'Recolección · Otoño en Bosque Secreto y Bosque Oeste (Prim-Oto en Tierras Altas)',
     deps: [
       'Buscar en el Bosque Secreto o en el Bosque Tizón Occidental durante el Otoño',
-      'También aparece en las Tierras Altas (Primavera-Otoño) y en el Bosque Junimo (Verano-Otoño)',
+      'También aparece en las Tierras Altas (Primavera-Otoño) y en el Bosque Junimo (Primavera-Otoño)',
     ],
     noteEn: 'Forage · Fall in Secret Woods & Forest West (Spring-Fall in Highlands)',
     depsEn: [
       'Search the Secret Woods or Western Cindersap Forest during Fall',
-      'Also spawns in the Highlands (Spring-Fall) and Junimo Woods (Summer-Fall)',
+      'Also spawns in the Highlands (Spring-Fall) and Junimo Woods (Spring-Fall)',
     ],
   },
   'FlashShifter.StardewValleyExpandedCP_Nectarine': {
@@ -310,25 +314,27 @@ export const SVE_ITEM_EDITORIAL = {
     ],
   },
   'FlashShifter.StardewValleyExpandedCP_Shiny_Lunaloo': {
-    note: 'Arrecife Fábula o Isla Jengibre · Todo el año · 17:00 a 2:00',
+    note: 'Arrecife Fábula o Isla Jengibre · Todo el año · 17:00 a 2:00 · Pesca Niv. 8',
     deps: [
-      'Desbloquear la Isla Jengibre o el Arrecife Fábula',
+      'Alcanzar Nivel 8 de Pesca (requisito mínimo en SVE) y desbloquear la Isla Jengibre o el Arrecife Fábula',
       'Pescar por la tarde/noche (17:00 a 2:00) en el océano con equipo de pesca avanzado (dificultad 110)',
     ],
-    noteEn: 'Fable Reef or Ginger Island · Year-round · 5:00 PM - 2:00 AM',
+    noteEn: 'Fable Reef or Ginger Island · Year-round · 5:00 PM - 2:00 AM · Fishing Lv. 8',
     depsEn: [
-      'Unlock Ginger Island or Fable Reef',
+      'Reach Fishing Level 8 (minimum level required in SVE) and unlock Ginger Island or Fable Reef',
       'Fish in the ocean during evening/night (5:00 PM - 2:00 AM) with strong fishing gear (difficulty 110)',
     ],
   },
   'FlashShifter.StardewValleyExpandedCP_Starfish': {
-    note: 'Playa, Viñedo Luna Azul o Isla Jengibre · Prim/Ver/Inv · 6:00 a 22:00',
+    note: 'Playa, Viñedo Luna Azul o Isla Jengibre · Prim/Ver/Inv · 6:00 a 22:00 · Pesca Niv. 5',
     deps: [
+      'Alcanzar Nivel 5 de Pesca (requisito mínimo en SVE)',
       'Ir a la Playa o al Viñedo Luna Azul en Primavera, Verano o Invierno (también en Isla Jengibre todo el año)',
       'Pescar entre 6:00 y 22:00 en cualquier clima (dificultad 75)',
     ],
-    noteEn: 'Beach, Blue Moon Vineyard, or Ginger Island · Spring/Summer/Winter · 6:00 AM - 10:00 PM',
+    noteEn: 'Beach, Blue Moon Vineyard, or Ginger Island · Spring/Summer/Winter · 6:00 AM - 10:00 PM · Fishing Lv. 5',
     depsEn: [
+      'Reach Fishing Level 5 (minimum level required in SVE)',
       'Go to The Beach or Blue Moon Vineyard in Spring, Summer, or Winter (also Ginger Island year-round)',
       'Fish between 6:00 AM and 10:00 PM in any weather (difficulty 75)',
     ],
