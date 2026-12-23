@@ -315,6 +315,10 @@ export function buildSveBundles(
     return resolveItemName(cleanId);
   };
 
+  const matchedExtraKeys = new Set();
+  const matchedGoldKeys = new Set();
+  const matchedSveItemKeys = new Set();
+
   const buildVariant = (edition, overridesMap = {}) => {
     const docs = [];
     const vanillaKeys = new Set(vanillaBundles.map((b) => b.key));
@@ -380,20 +384,26 @@ export function buildSveBundles(
         else if (sveCropSeasons.has(cleanId)) seasons = sveCropSeasons.get(cleanId);
         else if (vanillaCropSeasons.has(cleanId)) seasons = vanillaCropSeasons.get(cleanId);
 
-        let editorial =
-          extraEditorial[`${edition}:${bundleId}:${cleanId}`] ??
-          extraEditorial[`${bundleId}:${cleanId}`] ??
-          null;
-        if (!editorial) {
-          if (cleanId.startsWith(SVE_ITEM_PREFIX)) {
-            editorial = editorialSve[cleanId] ?? null;
+        const edScopedKey = `${edition}:${bundleId}:${cleanId}`;
+        const edSharedKey = `${bundleId}:${cleanId}`;
+        let editorial = null;
+        if (extraEditorial && Object.hasOwn(extraEditorial, edScopedKey)) {
+          editorial = extraEditorial[edScopedKey];
+          matchedExtraKeys.add(edScopedKey);
+        } else if (extraEditorial && Object.hasOwn(extraEditorial, edSharedKey)) {
+          editorial = extraEditorial[edSharedKey];
+          matchedExtraKeys.add(edSharedKey);
+        } else if (cleanId.startsWith(SVE_ITEM_PREFIX)) {
+          if (editorialSve && Object.hasOwn(editorialSve, cleanId)) {
+            editorial = editorialSve[cleanId];
+            matchedSveItemKeys.add(cleanId);
+          }
+        } else {
+          const posMatch = vBundle.items[items.length];
+          if (posMatch && posMatch.itemId === cleanId) {
+            editorial = posMatch;
           } else {
-            const posMatch = vBundle.items[items.length];
-            if (posMatch && posMatch.itemId === cleanId) {
-              editorial = posMatch;
-            } else {
-              editorial = vBundle.items.find((it) => it.itemId === cleanId) ?? null;
-            }
+            editorial = vBundle.items.find((it) => it.itemId === cleanId) ?? null;
           }
         }
         if (
@@ -422,12 +432,16 @@ export function buildSveBundles(
       }
 
       const minRequired = fields[4] ? Number(fields[4]) : null;
-      const inheritGoldEditorial = goldCost !== null && goldCost === vBundle.goldCost;
-      const resolvedGoldEd =
-        goldCost === null
-          ? null
-          : goldEditorial[`${edition}:${bundleId}`] ??
-            (inheritGoldEditorial ? vBundle : null);
+      const goldKey = `${edition}:${bundleId}`;
+      let resolvedGoldEd = null;
+      if (goldCost !== null) {
+        if (goldEditorial && Object.hasOwn(goldEditorial, goldKey)) {
+          resolvedGoldEd = goldEditorial[goldKey];
+          matchedGoldKeys.add(goldKey);
+        } else if (goldCost === vBundle.goldCost) {
+          resolvedGoldEd = vBundle;
+        }
+      }
       if (
         goldCost !== null &&
         (!resolvedGoldEd ||
@@ -465,6 +479,23 @@ export function buildSveBundles(
 
   const sveNormal = buildVariant('sve', sveCtx?.bundlesRaw?.normal || {});
   const sveHard = buildVariant('sve-hard', sveCtx?.bundlesRaw?.hard || {});
+
+  for (const key of Object.keys(editorialSve || {})) {
+    if (!matchedSveItemKeys.has(key)) {
+      problems.push(`bundleEditorialSve.js: la clave SVE "${key}" no coincide con ningun ingrediente`);
+    }
+  }
+  for (const key of Object.keys(extraEditorial || {})) {
+    if (!matchedExtraKeys.has(key)) {
+      problems.push(`bundleEditorialSve.js: la clave extra "${key}" no coincide con ningun ingrediente`);
+    }
+  }
+  for (const key of Object.keys(goldEditorial || {})) {
+    if (!matchedGoldKeys.has(key)) {
+      problems.push(`bundleEditorialSve.js: la clave de oro "${key}" no coincide con ningun lote de la Caja fuerte`);
+    }
+  }
+
   return { sveNormal, sveHard, problems };
 }
 

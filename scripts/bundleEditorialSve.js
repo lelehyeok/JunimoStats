@@ -441,6 +441,62 @@ export const SVE_EXTRA_EDITORIAL = {
       "Collect 499 Stone (or buy it at Robin's Carpenter Shop)",
     ],
   },
+  'sve-hard:0:24': {
+    note: 'Primavera · 4 días de crecimiento (5 unidades)',
+    deps: [
+      'Usar las 15 Semillas de chirivía iniciales o comprarlas en la tienda de Pierre (20o)',
+      'Plantar y regar a más tardar el día 24 de Primavera',
+      'Cosechar al cuarto día y guardar 5 unidades para el lote',
+    ],
+    noteEn: 'Spring · 4 days to grow (5 units)',
+    depsEn: [
+      "Use the 15 starting Parsnip Seeds or buy them at Pierre's General Store (20g)",
+      'Plant and water no later than Spring 24',
+      'Harvest on day 4 and save 5 for the bundle',
+    ],
+  },
+  'sve-hard:0:190': {
+    note: 'Primavera · 12 días de crecimiento (5 unidades)',
+    deps: [
+      'Comprar al menos 5 Semillas de coliflor en la tienda de Pierre (80o cada una)',
+      'Plantar a más tardar el día 16 de Primavera',
+      'Regar durante 12 días y guardar 5 unidades para el lote',
+    ],
+    noteEn: 'Spring · 12 days to grow (5 units)',
+    depsEn: [
+      "Buy at least 5 Cauliflower Seeds at Pierre's General Store (80g each)",
+      'Plant no later than Spring 16',
+      'Water for 12 days and save 5 for the bundle',
+    ],
+  },
+  'sve-hard:1:254': {
+    note: 'Verano · 12 días de crecimiento (5 unidades)',
+    deps: [
+      'Comprar al menos 5 Semillas de melón en la tienda de Pierre (80o cada una)',
+      'Plantar a más tardar el día 16 de Verano',
+      'Regar durante 12 días y guardar 5 melones para el lote',
+    ],
+    noteEn: 'Summer · 12 days to grow (5 units)',
+    depsEn: [
+      "Buy at least 5 Melon Seeds at Pierre's General Store (80g each)",
+      'Plant no later than Summer 16',
+      'Water for 12 days and save 5 Melons for the bundle',
+    ],
+  },
+  'sve-hard:2:276': {
+    note: 'Otoño · 13 días de crecimiento (5 unidades)',
+    deps: [
+      'Comprar al menos 5 Semillas de calabaza en la tienda de Pierre (100o cada una)',
+      'Plantar a más tardar el día 15 de Otoño',
+      'Regar durante 13 días y guardar 5 calabazas para el lote',
+    ],
+    noteEn: 'Fall · 13 days to grow (5 units)',
+    depsEn: [
+      "Buy at least 5 Pumpkin Seeds at Pierre's General Store (100g each)",
+      'Plant no later than Fall 15',
+      'Water for 13 days and save 5 Pumpkins for the bundle',
+    ],
+  },
   'sve-hard:3:24': {
     note: 'Primavera · 4 días · 10 unidades calidad oro',
     deps: [
@@ -497,6 +553,18 @@ export const SVE_EXTRA_EDITORIAL = {
       'Save 10 Gold-star units as you harvest',
     ],
   },
+  'sve-hard:19:78': {
+    note: 'Las minas · Cavar tierra o romper cajas y barriles (3 unidades)',
+    deps: [
+      'Entrar a Las minas con la azada desde los primeros pisos',
+      'Romper cajas/barriles o cavar en zonas de tierra dentro de Las minas hasta conseguir 3',
+    ],
+    noteEn: 'The Mines · Till dirt or break crates and barrels (3 units)',
+    depsEn: [
+      'Enter The Mines with your Hoe starting from the early floors',
+      'Break crates/barrels or till dirt patches inside The Mines until you get 3',
+    ],
+  },
   'sve-hard:22:766': {
     note: 'Botín de Babas en cualquier piso de Las minas (199 unidades)',
     deps: [
@@ -519,6 +587,34 @@ export const SVE_EXTRA_EDITORIAL = {
     depsEn: [
       'Defeat Bats (floors 31-39), Frost Bats (41-79), or Lava Bats (80-119)',
       'Collect 30 Bat Wings (Krobus also sells 10 on Sundays in The Sewers)',
+    ],
+  },
+  'sve-hard:33:637': {
+    note: 'Árbol de granada (Otoño, 28 días) o Cueva de murciélagos (5 unidades)',
+    deps: [
+      'Comprar un Brote de granado en la tienda de Pierre (6.000o) o elegir Murciélagos en la cueva',
+      'Plantarlo con los 8 cuadros alrededor libres al menos 28 días antes de Otoño (o en el Invernadero)',
+      'Recoger 5 Granadas durante el Otoño',
+    ],
+    noteEn: 'Pomegranate Tree (Fall, 28 days) or Fruit Bat Cave (5 units)',
+    depsEn: [
+      "Buy a Pomegranate Sapling at Pierre's General Store (6,000g) or choose Fruit Bats for the Farm Cave",
+      'Plant it with all 8 surrounding tiles clear at least 28 days before Fall (or in the Greenhouse)',
+      'Harvest 5 Pomegranates during Fall',
+    ],
+  },
+  'sve-hard:34:421': {
+    note: 'Verano y Otoño · 8 días de crecimiento (3 unidades)',
+    deps: [
+      'Comprar al menos 3 Semillas de girasol en la tienda de Pierre (200o cada una; 180o en MercaJoja)',
+      'Plantar en Verano o a más tardar el día 20 de Otoño',
+      'Regar durante 8 días y cosechar 3 Girasoles (al cosechar también sueltan semillas)',
+    ],
+    noteEn: 'Summer & Fall · 8 days to grow (3 units)',
+    depsEn: [
+      "Buy at least 3 Sunflower Seeds at Pierre's General Store (200g each; 180g at JojaMart)",
+      'Plant in Summer or no later than Fall 20',
+      'Water for 8 days and harvest 3 Sunflowers (harvesting also drops seeds)',
     ],
   },
   'sve-hard:35:262': {
@@ -571,6 +667,20 @@ export const SVE_EXTRA_EDITORIAL = {
       'Donate the Ancient Seed artifact to the Museum to receive plantable Ancient Seeds',
       'Plant in Spring/Summer (or year-round in the Greenhouse) with Quality Fertilizer',
       'Wait 28 days and harvest every 7 days until you have 10 Gold-star fruits',
+    ],
+  },
+  'sve-hard:36:807': {
+    note: 'Huevo de dinosaurio en Mayonesera (3 horas · 2 unidades)',
+    deps: [
+      'Conseguir Huevos de dinosaurio (Pisos prehistóricos de Caverna Calavera, cofres de pesca o puntos de artefactos en la Montaña)',
+      'Opcional recomendado: incubar el primero en un Corral grande para tener dinosaurios y huevos infinitos',
+      'Meter 2 Huevos de dinosaurio en una Mayonesera (Nivel 2 de Agricultura) y esperar 3 horas cada uno',
+    ],
+    noteEn: 'Dinosaur Egg in Mayonnaise Machine (3 hours · 2 units)',
+    depsEn: [
+      'Find Dinosaur Eggs (Prehistoric floors in Skull Cavern, Fishing Treasure Chests, or Artifact Spots in The Mountain)',
+      'Recommended option: incubate the first one in a Big Coop to raise Dinosaurs for unlimited eggs',
+      'Place 2 Dinosaur Eggs into a Mayonnaise Machine (Farming Level 2) and wait 3 hours each',
     ],
   },
 };
