@@ -41,6 +41,8 @@ if (editionSelect) {
   });
 }
 
+let saveImportInFlightCount = 0;
+
 function setHudLocked(locked) {
   const isLocked = Boolean(locked);
   state.saveLoaded = isLocked;
@@ -48,7 +50,7 @@ function setHudLocked(locked) {
 
   [budgetInput, dayInput, seasonSelect, weatherSelect, editionSelect].forEach((el) => {
     if (!el) return;
-    el.disabled = isLocked || (el === editionSelect && Boolean(farmLoadInFlight));
+    el.disabled = el === editionSelect ? isEditionSelectLocked() : isLocked;
     el.title = lockHint;
   });
 
@@ -172,11 +174,12 @@ saveFileInput.addEventListener('change', (e) => {
   };
   reader.onload = async () => {
     let sessionAtStart = null;
+    saveImportInFlightCount += 1;
+    syncEditionSelectDisabled();
     try {
       const parsed = parseAndValidateStardewSaveXml(reader.result);
       if (parsed.error) {
         showSaveError(parsed.error);
-        e.target.value = '';
         return;
       }
 
@@ -214,24 +217,25 @@ saveFileInput.addEventListener('change', (e) => {
         const sveHardRef = isSve && bundleResults[2]?.status === 'fulfilled' ? bundleResults[2].value : null;
 
         hasRequiredRefs = isSve ? Boolean(vanillaRef && sveRef && sveHardRef) : Boolean(vanillaRef);
-        if (hasRequiredRefs) {
-          const resolved = resolveBundleVariantFromSave(ccSave, {
-            vanilla: vanillaRef,
-            sve: sveRef,
-            sveHard: sveHardRef,
-            edition: detectedEdition
-          });
+        const resolved = resolveBundleVariantFromSave(ccSave, {
+          vanilla: vanillaRef,
+          sve: sveRef,
+          sveHard: sveHardRef,
+          edition: detectedEdition
+        });
+        if (!resolved.modsDetected) {
+          // coincidió con un catálogo conocido aunque alguna referencia secundaria haya fallado
           detectedBundleVariant = resolved.bundleVariant;
-          resolvedModsDetected = Boolean(resolved.modsDetected);
+          resolvedModsDetected = false;
+        } else if (hasRequiredRefs) {
+          detectedBundleVariant = resolved.bundleVariant;
+          resolvedModsDetected = true;
         }
       }
 
       const loadRes = await loadEditionCatalogs(detectedEdition, detectedBundleVariant);
       if (sessionAtStart !== farmSessionVersion) return;
-      if (loadRes?.stale) {
-        e.target.value = '';
-        return;
-      }
+      if (loadRes?.stale) return;
       handleEditionCatalogLoadFailures(loadRes);
       catalogsLoaded = true;
 
@@ -259,25 +263,28 @@ saveFileInput.addEventListener('change', (e) => {
       const isRainingNode = getXmlDirectChild(root, 'isRaining');
       const isLightningNode = getXmlDirectChild(root, 'isLightning');
       const rainyFromSave =
-        isRainingNode?.textContent === 'true' || isLightningNode?.textContent === 'true';
+        isRainingNode?.textContent?.trim() === 'true' ||
+        isLightningNode?.textContent?.trim() === 'true';
       state.weather = rainyFromSave ? 'rainy' : 'sunny';
       if (weatherSelect) weatherSelect.value = state.weather;
-      // amistad del XML; tolera entradas incompletas de NPCs de mods
-      const friendshipNode = xml.querySelector('player > friendshipData');
+      // amistad del XML con recorrido directo (sin querySelectorAll sobre 7+ MB); tolera NPCs incompletos de mods
+      const friendshipNode = getXmlDirectChild(playerNode, 'friendshipData');
       const friendshipEntries = [];
-      if (friendshipNode) {
-        xml.querySelectorAll('player > friendshipData > item').forEach((item) => {
-          const key = item.querySelector('key > string')?.textContent?.trim();
-          if (!key) return;
-          const rawPoints = parseXmlNumber(item.querySelector('value > Friendship > Points')?.textContent);
+      if (friendshipNode && friendshipNode.children) {
+        for (const item of friendshipNode.children) {
+          if (item.tagName !== 'item') continue;
+          const key = getXmlDirectChild(getXmlDirectChild(item, 'key'), 'string')?.textContent?.trim();
+          if (!key) continue;
+          const friendshipObj = getXmlDirectChild(getXmlDirectChild(item, 'value'), 'Friendship');
+          const rawPoints = parseXmlNumber(getXmlDirectChild(friendshipObj, 'Points')?.textContent);
           friendshipEntries.push([
             key,
             {
-              points: Number.isFinite(rawPoints) ? Math.max(0, rawPoints) : 0,
-              status: item.querySelector('value > Friendship > Status')?.textContent?.trim() || null
+              points: Number.isFinite(rawPoints) ? Math.max(0, Math.floor(rawPoints)) : 0,
+              status: getXmlDirectChild(friendshipObj, 'Status')?.textContent?.trim() || null
             }
           ]);
-        });
+        }
       }
       state.metVillagers = friendshipNode ? new Set(friendshipEntries.map(([key]) => key)) : null;
       state.friendship = friendshipNode ? Object.fromEntries(friendshipEntries) : null;
@@ -311,13 +318,17 @@ saveFileInput.addEventListener('change', (e) => {
       fillHeartsFromSave();
       syncAllViews();
       saveCurrentFarmToApi({ isImport: true });
-      // limpia el input para poder volver a elegir el mismo archivo
-      e.target.value = '';
     } catch {
       if (sessionAtStart === null || sessionAtStart === farmSessionVersion) {
         showSaveError(t('xmlErrors.processError'), 'xmlErrors.processError');
       }
-      e.target.value = '';
+    } finally {
+      saveImportInFlightCount = Math.max(0, saveImportInFlightCount - 1);
+      syncEditionSelectDisabled();
+      // limpia el input para poder volver a elegir el mismo archivo, salvo si una sesión nueva ya eligió otro
+      if (sessionAtStart === null || sessionAtStart === farmSessionVersion) {
+        e.target.value = '';
+      }
     }
   };
   reader.readAsText(file);
@@ -706,29 +717,41 @@ refreshInitialSeasonLabels();
 renderSkillDropdowns();
 const bootSession = farmSessionVersion;
 const bootSeq = catalogLoadSeq;
+const hasBootSavedToken = Boolean(readFarmStorage().currentToken);
+if (hasBootSavedToken) {
+  farmLoadInFlight = true;
+  syncEditionSelectDisabled();
+}
 // allSettled en vez de all para que si falla un catálogo sigan cargando los otros dos
 Promise.allSettled([
   loadCrops(state.edition, bootSeq),
   loadVillagers(state.edition, bootSeq),
   loadBundles(state.bundleVariant, bootSeq)
 ]).then(async ([cropsRes, villagersRes]) => {
-  catalogsLoaded = true;
-  if (bootSeq === catalogLoadSeq) {
-    if (cropsRes.status === 'rejected') {
-      cropsLoadFailed = true;
-      console.error('No se pudieron cargar los cultivos:', cropsRes.reason);
+  try {
+    catalogsLoaded = true;
+    if (bootSeq === catalogLoadSeq) {
+      if (cropsRes.status === 'rejected') {
+        cropsLoadFailed = true;
+        console.error('No se pudieron cargar los cultivos:', cropsRes.reason);
+      }
+      if (villagersRes.status === 'rejected') {
+        villagersLoadFailed = true;
+        console.error('No se pudieron cargar los aldeanos:', villagersRes.reason);
+      } else {
+        populateVillagerSelect();
+        populateGiftOptions();
+      }
     }
-    if (villagersRes.status === 'rejected') {
-      villagersLoadFailed = true;
-      console.error('No se pudieron cargar los aldeanos:', villagersRes.reason);
-    } else {
-      populateVillagerSelect();
-      populateGiftOptions();
-    }
-  }
 
-  if (bootSession === farmSessionVersion && !state.saveLoaded) {
-    await loadSavedFarm();
+    if (bootSession === farmSessionVersion && !state.saveLoaded) {
+      await loadSavedFarm();
+    }
+    syncAllViews();
+  } finally {
+    if (hasBootSavedToken && farmLoadInFlight) {
+      farmLoadInFlight = false;
+      syncEditionSelectDisabled();
+    }
   }
-  syncAllViews();
 });

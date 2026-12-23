@@ -86,22 +86,23 @@ function parseCommunityCenterSave(xml) {
       const value = getXmlDirectChild(getXmlDirectChild(item, 'value'), 'string')?.textContent;
       if (!key || value === undefined) return;
       const [room, idText] = key.split('/');
-      const bundleId = Number(idText);
+      const bundleId = parseXmlNumber(idText);
       const fields = value.split('/');
       const tokens = (fields[2] || '').split(' ').filter(Boolean);
       const ingredients = [];
       for (let i = 0; i + 2 < tokens.length; i += 3) {
         ingredients.push({
           itemId: stripQualifiedItemPrefix(tokens[i]),
-          quantity: Number(tokens[i + 1]),
-          minQuality: Number(tokens[i + 2])
+          quantity: parseXmlNumber(tokens[i + 1]),
+          minQuality: parseXmlNumber(tokens[i + 2])
         });
       }
+      const rawMinReq = parseXmlNumber(fields[4]);
       const parsed = {
         key,
         room,
         bundleId,
-        minRequired: fields[4] ? Number(fields[4]) : null,
+        minRequired: Number.isInteger(rawMinReq) && rawMinReq >= 1 ? rawMinReq : null,
         ingredients
       };
       bundleDataByKey[key] = parsed;
@@ -351,9 +352,16 @@ function hasSveItemInObjectsNode(objectsNode) {
   return false;
 }
 
-function hasSveItemInLocationTree(loc) {
+function isFridgeLocation(loc) {
+  if (!loc) return false;
+  const xsiType = getXmlXsiAttr(loc, 'type');
+  if (xsiType === 'FarmHouse' || xsiType === 'IslandFarmHouse' || xsiType === 'Cabin') return true;
   const locName = getXmlDirectChild(loc, 'name')?.textContent?.trim();
-  if (getXmlXsiAttr(loc, 'type') === 'FarmHouse' || locName === 'FarmHouse') {
+  return locName === 'FarmHouse' || locName === 'IslandFarmHouse';
+}
+
+function hasSveItemInLocationTree(loc) {
+  if (isFridgeLocation(loc)) {
     const fridgeNode = getXmlDirectChild(loc, 'fridge');
     if (hasSveItemInItemsNode(getXmlDirectChild(fridgeNode, 'items'))) return true;
   }
@@ -457,24 +465,43 @@ function parseAvailableItemsSave(xml, options = {}) {
     });
   };
 
-  // solo cofres del jugador (playerChest=true), no cofres del mapa o minas
-  xml.querySelectorAll('Object').forEach((obj) => {
-    if (getXmlXsiAttr(obj, 'type') !== 'Chest') return;
-    if (getXmlDirectChild(obj, 'playerChest')?.textContent?.trim() !== 'true') return;
-    collectFromItemsNode(getXmlDirectChild(obj, 'items'));
-  });
+  // recorrido directo por locations y edificios (sin querySelectorAll sobre XML de 7+ MB)
+  // lee cofres del jugador (playerChest=true) y neveras de FarmHouse, IslandFarmHouse y Cabin
+  const collectFromObjectsNode = (objectsNode) => {
+    if (!objectsNode || !objectsNode.children) return;
+    for (const entry of objectsNode.children) {
+      if (entry.tagName !== 'item') continue;
+      const obj = getXmlDirectChild(getXmlDirectChild(entry, 'value'), 'Object');
+      if (!obj || getXmlXsiAttr(obj, 'type') !== 'Chest') continue;
+      if (getXmlDirectChild(obj, 'playerChest')?.textContent?.trim() !== 'true') continue;
+      collectFromItemsNode(getXmlDirectChild(obj, 'items'));
+    }
+  };
 
-  // <fridge> directo de FarmHouse; los cofres también tienen un booleano <fridge>
+  const collectFromLocationTree = (loc) => {
+    if (!loc) return;
+    if (isFridgeLocation(loc)) {
+      const fridgeNode = getXmlDirectChild(loc, 'fridge');
+      collectFromItemsNode(getXmlDirectChild(fridgeNode, 'items'));
+    }
+    collectFromObjectsNode(getXmlDirectChild(loc, 'objects'));
+
+    const buildingsNode = getXmlDirectChild(loc, 'buildings');
+    if (buildingsNode && buildingsNode.children) {
+      for (const building of buildingsNode.children) {
+        if (building.tagName !== 'Building') continue;
+        const indoors = getXmlDirectChild(building, 'indoors');
+        if (indoors) collectFromLocationTree(indoors);
+      }
+    }
+  };
+
   const locationsNode = getXmlDirectChild(root, 'locations');
-  if (locationsNode) {
-    const farmHouse = [...locationsNode.children].find(
-      (loc) =>
-        loc.tagName === 'GameLocation' &&
-        (getXmlXsiAttr(loc, 'type') === 'FarmHouse' ||
-          getXmlDirectChild(loc, 'name')?.textContent === 'FarmHouse')
-    );
-    const fridgeNode = getXmlDirectChild(farmHouse, 'fridge');
-    collectFromItemsNode(getXmlDirectChild(fridgeNode, 'items'));
+  if (locationsNode && locationsNode.children) {
+    for (const loc of locationsNode.children) {
+      if (loc.tagName !== 'GameLocation') continue;
+      collectFromLocationTree(loc);
+    }
   }
 
   return [...aggregated.values()];
@@ -613,7 +640,7 @@ function parseAndValidateStardewSaveXml(rawText) {
   const dayNode = getXmlDirectChild(root, 'dayOfMonth');
   const locationsNode = getXmlDirectChild(root, 'locations');
   const gameIdNode = getXmlDirectChild(root, 'uniqueIDForThisGame');
-  const dayNum = Number(dayNode?.textContent);
+  const dayNum = parseXmlNumber(dayNode?.textContent);
 
   const seasonText = (seasonNode?.textContent || '').trim();
   if (

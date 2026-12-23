@@ -1,4 +1,5 @@
 const FARM_STORAGE_KEY = 'junimostats_farms';
+const FARM_TOKEN_PATTERN = /^[a-f0-9]{48}$/;
 const KEEPALIVE_MAX_BYTES = 60000;
 let farmSyncTimer = null;
 // contador de sesión para descartar respuestas de fetch que llegan tras resetToFreeMode
@@ -106,15 +107,17 @@ function readFarmStorage() {
     const byGameId = Object.create(null);
     if (parsed?.byGameId && typeof parsed.byGameId === 'object' && !Array.isArray(parsed.byGameId)) {
       Object.keys(parsed.byGameId).forEach((gid) => {
-        if (typeof parsed.byGameId[gid] === 'string') {
-          byGameId[gid] = parsed.byGameId[gid];
+        const tok = parsed.byGameId[gid];
+        if (typeof tok === 'string' && FARM_TOKEN_PATTERN.test(tok)) {
+          byGameId[gid] = tok;
         }
       });
     }
-    return {
-      currentToken: typeof parsed?.currentToken === 'string' ? parsed.currentToken : null,
-      byGameId
-    };
+    const currentToken =
+      typeof parsed?.currentToken === 'string' && FARM_TOKEN_PATTERN.test(parsed.currentToken)
+        ? parsed.currentToken
+        : null;
+    return { currentToken, byGameId };
   } catch {
     return { currentToken: null, byGameId: emptyByGameId };
   }
@@ -128,19 +131,27 @@ function writeFarmStorage(data) {
   }
 }
 
+function safeInt(val, min, fallback) {
+  const n = Number(val);
+  return Number.isFinite(n) ? Math.max(min, Math.floor(n)) : fallback;
+}
+
 function buildFarmPayload() {
-  const professions = Object.values(state.skills)
-    .flatMap((s) => [s.lv5, s.lv10])
-    .filter(Boolean);
+  const professions = [...new Set(
+    Object.values(state.skills)
+      .flatMap((s) => [s.lv5, s.lv10])
+      .filter(Boolean)
+  )].slice(0, 10);
 
   const catalogKeys = new Set(villagers.map((v) => v.key));
   const friendship = state.friendship
     ? Object.entries(state.friendship)
-        .filter(([key]) => catalogKeys.size === 0 || catalogKeys.has(key))
+        .filter(([key]) => typeof key === 'string' && key.trim() !== '' && (catalogKeys.size === 0 || catalogKeys.has(key)))
+        .slice(0, 100)
         .map(([villagerKey, info]) => ({
-          villagerKey,
-          points: Math.max(0, Number(info.points) || 0),
-          status: info.status || null
+          villagerKey: villagerKey.trim().slice(0, 64),
+          points: safeInt(info?.points, 0, 0),
+          status: info?.status ? String(info.status).trim().slice(0, 32) || null : null
         }))
     : [];
 
@@ -151,6 +162,7 @@ function buildFarmPayload() {
   if (allCcRows.length > 0) {
     const bundlesMap = new Map();
     allCcRows.forEach((row) => {
+      if (!Number.isInteger(row.bundleId) || row.bundleId < 0) return;
       if (!bundlesMap.has(row.bundleId)) {
         bundlesMap.set(row.bundleId, { itemsDone: [], itemsLocked: [] });
       }
@@ -158,18 +170,21 @@ function buildFarmPayload() {
       entry.itemsDone.push(Boolean(row.done));
       entry.itemsLocked.push(Boolean(row.lockedFromSave));
     });
-    bundles = [...bundlesMap.entries()].map(([bundleId, entry]) => ({
-      bundleId,
-      itemsDone: entry.itemsDone,
-      itemsLocked: entry.itemsLocked
-    }));
+    bundles = [...bundlesMap.entries()]
+      .slice(0, 40)
+      .map(([bundleId, entry]) => ({
+        bundleId,
+        itemsDone: entry.itemsDone.slice(0, 16),
+        itemsLocked: entry.itemsLocked.slice(0, 16)
+      }));
   } else if (Array.isArray(state.communityCenter?.savedBundles)) {
     bundles = state.communityCenter.savedBundles
-      .filter((b) => b && Number.isInteger(b.bundleId))
+      .filter((b) => b && Number.isInteger(b.bundleId) && b.bundleId >= 0)
+      .slice(0, 40)
       .map((b) => ({
         bundleId: b.bundleId,
-        itemsDone: Array.isArray(b.itemsDone) ? b.itemsDone.map(Boolean) : [],
-        itemsLocked: Array.isArray(b.itemsLocked) ? b.itemsLocked.map(Boolean) : []
+        itemsDone: Array.isArray(b.itemsDone) ? b.itemsDone.slice(0, 16).map(Boolean) : [],
+        itemsLocked: Array.isArray(b.itemsLocked) ? b.itemsLocked.slice(0, 16).map(Boolean) : []
       }));
   }
 
@@ -182,24 +197,48 @@ function buildFarmPayload() {
 
   const mapCrops = (list) =>
     (list || [])
-      .filter((c) => c && c.id && Number(c.qty) >= 1)
-      .map((c) => ({ seedId: String(c.id), qty: Math.max(1, Math.round(Number(c.qty))) }));
+      .filter((c) => c && c.id !== null && c.id !== undefined && String(c.id).trim() !== '' && Number.isFinite(Number(c.qty)) && Number(c.qty) >= 1)
+      .slice(0, 100)
+      .map((c) => ({ seedId: String(c.id).trim().slice(0, 128), qty: Math.max(1, Math.round(Number(c.qty))) }));
 
+  const availableItems = Array.isArray(state.availableItems)
+    ? state.availableItems
+        .filter((it) => it && typeof it.itemId === 'string' && it.itemId.trim().length > 0 && it.itemId.trim().length <= 128)
+        .slice(0, 2000)
+        .map((it) => ({
+          itemId: it.itemId.trim(),
+          quality: [0, 1, 2, 4].includes(Number(it.quality)) ? Number(it.quality) : 0,
+          quantity: safeInt(it.quantity, 1, 1)
+        }))
+    : [];
+
+  const clampSkill = (val) => Math.min(10, safeInt(val, 0, 0));
+  const skillLevels = state.skillLevels
+    ? {
+        farming: clampSkill(state.skillLevels.farming),
+        mining: clampSkill(state.skillLevels.mining),
+        foraging: clampSkill(state.skillLevels.foraging),
+        fishing: clampSkill(state.skillLevels.fishing),
+        combat: clampSkill(state.skillLevels.combat)
+      }
+    : { farming: 0, mining: 0, foraging: 0, fishing: 0, combat: 0 };
+
+  const rawFarmName = state.farmMeta.farmName?.trim() || (I18N_MESSAGES?.es?.['hud.defaultFarmName'] || 'Mi Granja');
   const payload = {
-    gameId: state.farmMeta.gameId || null,
-    farmName: state.farmMeta.farmName?.trim() || (I18N_MESSAGES?.es?.['hud.defaultFarmName'] || 'Mi Granja'),
-    playerName: state.farmMeta.playerName || '',
-    gameVersion: state.farmMeta.gameVersion || null,
+    gameId: state.farmMeta.gameId ? String(state.farmMeta.gameId).trim().slice(0, 64) || null : null,
+    farmName: rawFarmName.slice(0, 80),
+    playerName: String(state.farmMeta.playerName || '').trim().slice(0, 80),
+    gameVersion: state.farmMeta.gameVersion ? String(state.farmMeta.gameVersion).trim().slice(0, 32) || null : null,
     season: state.season,
-    day: state.day,
-    year: Math.max(1, Number(state.farmMeta.year) || 1),
+    day: Math.min(28, safeInt(state.day, 1, 1)),
+    year: safeInt(state.farmMeta.year, 1, 1),
     weather: state.weather === 'rainy' ? 'rainy' : 'sunny',
-    money: Math.max(0, Number(state.budget) || 0),
+    money: safeInt(state.budget, 0, 0),
     professions,
-    skillLevels: state.skillLevels || { farming: 0, mining: 0, foraging: 0, fishing: 0, combat: 0 },
+    skillLevels,
     friendship,
     communityCenter,
-    availableItems: Array.isArray(state.availableItems) ? state.availableItems : [],
+    availableItems,
     modsDetected: Boolean(state.communityCenter?.modsDetected),
     edition: state.edition === 'sve' ? 'sve' : 'vanilla',
     bundleVariant: ['vanilla', 'sve', 'sve-hard', 'custom'].includes(state.bundleVariant)
@@ -218,7 +257,10 @@ function buildFarmPayload() {
     }
   };
   if (!state.chestItemsDeferred) {
-    payload.chestItems = [...state.chestItems];
+    payload.chestItems = (Array.isArray(state.chestItems) ? state.chestItems : [])
+      .filter((item) => typeof item === 'string' && item.trim() !== '')
+      .map((item) => item.trim().slice(0, 80))
+      .slice(0, 300);
   }
   return payload;
 }
@@ -252,6 +294,21 @@ function buildMutableFarmPatch() {
 
 let inFlightPutAbortController = null;
 let farmLoadInFlight = false;
+let resetInFlightCount = 0;
+
+function isEditionSelectLocked() {
+  return Boolean(
+    state.saveLoaded ||
+    farmLoadInFlight ||
+    resetInFlightCount > 0 ||
+    (typeof saveImportInFlightCount !== 'undefined' && saveImportInFlightCount > 0)
+  );
+}
+
+function syncEditionSelectDisabled() {
+  const el = document.getElementById('edition-select');
+  if (el) el.disabled = isEditionSelectLocked();
+}
 
 function abortInFlightPut() {
   if (!inFlightPutAbortController) return;
@@ -303,7 +360,9 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
       }
     }
 
+    let createdNewFarm = false;
     if (!response) {
+      createdNewFarm = true;
       const postPayload = fullPayload || buildFarmPayload();
       response = await fetch('/api/farms', {
         method: 'POST',
@@ -314,12 +373,23 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
 
     if (!response.ok) throw new Error(`La API respondió ${response.status}`);
     const saved = await response.json();
-    if (sessionAtStart !== farmSessionVersion || requestSeq !== farmSaveRequestSeq) return;
+    if (sessionAtStart !== farmSessionVersion || requestSeq !== farmSaveRequestSeq) {
+      // evita documentos huérfanos en Atlas si el POST quedó descartado por reset, re-importación o flush
+      if (createdNewFarm && saved?.accessToken) {
+        fetch(`/api/farms/${encodeURIComponent(saved.accessToken)}`, {
+          method: 'DELETE',
+          keepalive: true
+        }).catch(() => {});
+      }
+      return;
+    }
 
     state.farmToken = saved.accessToken;
-    storage.currentToken = saved.accessToken;
-    if (saved.gameId) storage.byGameId[saved.gameId] = saved.accessToken;
-    writeFarmStorage(storage);
+    // re-lee localStorage antes de escribir para no pisar granjas guardadas en otra pestaña
+    const latestStorage = readFarmStorage();
+    latestStorage.currentToken = saved.accessToken;
+    if (saved.gameId) latestStorage.byGameId[saved.gameId] = saved.accessToken;
+    writeFarmStorage(latestStorage);
 
     const savedName = saved.farmName || putPayload.farmName;
     if (farmStatusState.hasCustomFarmTitle && saved.farmName) {
@@ -646,9 +716,8 @@ async function loadSavedFarm() {
   const storage = readFarmStorage();
   const token = storage.currentToken;
   if (!token) return;
-  const editionSelectEl = document.getElementById('edition-select');
   farmLoadInFlight = true;
-  if (editionSelectEl) editionSelectEl.disabled = true;
+  syncEditionSelectDisabled();
   try {
     const response = await fetch(`/api/farms/${encodeURIComponent(token)}`);
     if (sessionAtStart !== farmSessionVersion || state.saveLoaded) return;
@@ -685,7 +754,7 @@ async function loadSavedFarm() {
     console.error('No se pudo recuperar la granja guardada:', error);
   } finally {
     farmLoadInFlight = false;
-    if (editionSelectEl && !state.saveLoaded) editionSelectEl.disabled = false;
+    syncEditionSelectDisabled();
   }
 }
 
@@ -716,97 +785,113 @@ async function resetToFreeMode() {
   farmSyncPending = false;
   farmSessionVersion += 1;
   const sessionAtStart = farmSessionVersion;
+  resetInFlightCount += 1;
+  const editionSelectEl = document.getElementById('edition-select');
   if (clearSaveBtn) clearSaveBtn.disabled = true;
   if (saveFileInput) saveFileInput.disabled = true;
+  syncEditionSelectDisabled();
   clearSeasonalFeedback();
   clearDependencyViewer();
-  let deletedInCloud = false;
   try {
-    deletedInCloud = await deleteSavedFarm();
-  } catch (error) {
-    console.error('No se pudo eliminar la granja en Atlas:', error);
+    let deletedInCloud = false;
+    try {
+      deletedInCloud = await deleteSavedFarm();
+    } catch (error) {
+      console.error('No se pudo eliminar la granja en Atlas:', error);
+      if (sessionAtStart !== farmSessionVersion) return;
+      // si falla la red igual limpia el token local para no dejar el HUD bloqueado
+      const storage = readFarmStorage();
+      storage.currentToken = null;
+      writeFarmStorage(storage);
+      state.farmToken = null;
+    }
+
     if (sessionAtStart !== farmSessionVersion) return;
-    // si falla la red igual limpia el token local para no dejar el HUD bloqueado
-    const storage = readFarmStorage();
-    storage.currentToken = null;
-    writeFarmStorage(storage);
-    state.farmToken = null;
+
+    // también revisa las filas cargadas por si una importación SVE previa falló a medias
+    const needsVanillaReload =
+      state.edition !== 'vanilla' ||
+      state.bundleVariant !== 'vanilla' ||
+      cropsCatalog.some((c) => c.source === 'sve') ||
+      villagers.some((v) => v.source === 'sve');
+    if (needsVanillaReload) {
+      const reloadRes = await loadEditionCatalogs('vanilla', 'vanilla');
+      if (reloadRes?.stale || sessionAtStart !== farmSessionVersion) return;
+      handleEditionCatalogLoadFailures(reloadRes);
+    }
+
+    state.edition = 'vanilla';
+    state.bundleVariant = 'vanilla';
+    if (editionSelectEl) editionSelectEl.value = 'vanilla';
+    state.season = 'spring';
+    state.day = 1;
+    state.weather = 'sunny';
+    state.budget = 15000;
+    state.processType = 'raw';
+    state.fertilizer = 'none';
+    state.skills = {
+      farming: { lv5: null, lv10: null },
+      mining: { lv5: null, lv10: null },
+      foraging: { lv5: null, lv10: null },
+      fishing: { lv5: null, lv10: null },
+      combat: { lv5: null, lv10: null }
+    };
+    state.skillLevels = null;
+    state.availableItems = null;
+    state.activeCropsBySeason = createDefaultActiveCrops();
+    state.chestItems = ['Café', 'Amatista', 'Queso de cabra'];
+    state.chestItemsDeferred = false;
+    state.metVillagers = null;
+    state.friendship = null;
+    state.hasFriendshipBook = false;
+    state.communityCenter = null;
+    state.farmMeta = { gameId: null, farmName: '', playerName: '', gameVersion: null, year: 1 };
+    getAllCcRows().forEach((row) => {
+      row.done = false;
+      row.lockedFromSave = false;
+    });
+
+    farmStatusState.hasCustomFarmTitle = false;
+    farmStatusState.farmTitleName = '';
+    setFarmStatus(
+      deletedInCloud ? 'hud.cloudDeleted' : 'hud.noSaveLoaded',
+      null,
+      { titleMode: deletedInCloud ? 'label' : 'none' }
+    );
+    clearSaveError();
+    if (budgetInput) budgetInput.value = state.budget;
+    if (dayInput) dayInput.value = state.day;
+    if (seasonSelect) seasonSelect.value = state.season;
+    if (weatherSelect) weatherSelect.value = state.weather;
+    if (processSelectSummary) processSelectSummary.value = state.processType;
+    if (processSelectEcon) processSelectEcon.value = state.processType;
+    if (fertilizerSelect) fertilizerSelect.value = state.fertilizer;
+    const bookCheckbox = document.getElementById('calc-friendship-book');
+    if (bookCheckbox) bookCheckbox.checked = false;
+    const ccBundleSelectEl = document.getElementById('cc-bundle-select');
+    if (ccBundleSelectEl) ccBundleSelectEl.value = 'all';
+    const ccFilterSelectEl = document.getElementById('cc-filter-select');
+    if (ccFilterSelectEl) ccFilterSelectEl.value = 'all';
+    if (typeof ccShowAll !== 'undefined') ccShowAll = false;
+    const giftErrEl = document.getElementById('gift-input-error');
+    if (giftErrEl) {
+      giftErrEl.textContent = '';
+      giftErrEl.hidden = true;
+    }
+    if (saveFileInput) saveFileInput.value = '';
+
+    setHudLocked(false);
+    if (calcCurrentHeartsInput) calcCurrentHeartsInput.value = '3';
+    if (calcTargetHeartsInput) calcTargetHeartsInput.value = '8';
+    populateVillagerSelect();
+    fillHeartsFromSave();
+    syncAllViews();
   } finally {
-    if (clearSaveBtn) clearSaveBtn.disabled = false;
-    if (saveFileInput) saveFileInput.disabled = false;
+    resetInFlightCount = Math.max(0, resetInFlightCount - 1);
+    if (resetInFlightCount === 0) {
+      if (clearSaveBtn) clearSaveBtn.disabled = false;
+      if (saveFileInput) saveFileInput.disabled = false;
+    }
+    syncEditionSelectDisabled();
   }
-
-  if (sessionAtStart !== farmSessionVersion) return;
-
-  // también revisa las filas cargadas por si una importación SVE previa falló a medias
-  const needsVanillaReload =
-    state.edition !== 'vanilla' ||
-    state.bundleVariant !== 'vanilla' ||
-    cropsCatalog.some((c) => c.source === 'sve') ||
-    villagers.some((v) => v.source === 'sve');
-  if (needsVanillaReload) {
-    const reloadRes = await loadEditionCatalogs('vanilla', 'vanilla');
-    if (reloadRes?.stale || sessionAtStart !== farmSessionVersion) return;
-    handleEditionCatalogLoadFailures(reloadRes);
-  }
-
-  state.edition = 'vanilla';
-  state.bundleVariant = 'vanilla';
-  const editionSelectEl = document.getElementById('edition-select');
-  if (editionSelectEl) editionSelectEl.value = 'vanilla';
-  state.season = 'spring';
-  state.day = 1;
-  state.weather = 'sunny';
-  state.budget = 15000;
-  state.processType = 'raw';
-  state.fertilizer = 'none';
-  state.skills = {
-    farming: { lv5: null, lv10: null },
-    mining: { lv5: null, lv10: null },
-    foraging: { lv5: null, lv10: null },
-    fishing: { lv5: null, lv10: null },
-    combat: { lv5: null, lv10: null }
-  };
-  state.skillLevels = null;
-  state.availableItems = null;
-  state.activeCropsBySeason = createDefaultActiveCrops();
-  state.chestItems = ['Café', 'Amatista', 'Queso de cabra'];
-  state.chestItemsDeferred = false;
-  state.metVillagers = null;
-  state.friendship = null;
-  state.hasFriendshipBook = false;
-  state.communityCenter = null;
-  state.farmMeta = { gameId: null, farmName: '', playerName: '', gameVersion: null, year: 1 };
-  getAllCcRows().forEach((row) => {
-    row.done = false;
-    row.lockedFromSave = false;
-  });
-
-  farmStatusState.hasCustomFarmTitle = false;
-  farmStatusState.farmTitleName = '';
-  setFarmStatus(
-    deletedInCloud ? 'hud.cloudDeleted' : 'hud.noSaveLoaded',
-    null,
-    { titleMode: deletedInCloud ? 'label' : 'none' }
-  );
-  clearSaveError();
-  if (budgetInput) budgetInput.value = state.budget;
-  if (dayInput) dayInput.value = state.day;
-  if (seasonSelect) seasonSelect.value = state.season;
-  if (weatherSelect) weatherSelect.value = state.weather;
-  if (processSelectSummary) processSelectSummary.value = state.processType;
-  if (processSelectEcon) processSelectEcon.value = state.processType;
-  if (fertilizerSelect) fertilizerSelect.value = state.fertilizer;
-  const bookCheckbox = document.getElementById('calc-friendship-book');
-  if (bookCheckbox) bookCheckbox.checked = false;
-  const ccBundleSelectEl = document.getElementById('cc-bundle-select');
-  if (ccBundleSelectEl) ccBundleSelectEl.value = 'all';
-  if (saveFileInput) saveFileInput.value = '';
-
-  setHudLocked(false);
-  if (calcCurrentHeartsInput) calcCurrentHeartsInput.value = '3';
-  if (calcTargetHeartsInput) calcTargetHeartsInput.value = '8';
-  populateVillagerSelect();
-  fillHeartsFromSave();
-  syncAllViews();
 }
