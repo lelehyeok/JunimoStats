@@ -16,7 +16,7 @@ Instituto Tecnológico de Tepic
 
 ## 1. Descripción
 
-**JunimoStats** es una aplicación web bilingüe (**Español / Inglés**) para jugadores de **Stardew Valley (v1.6)** que ayuda a tomar mejores decisiones en la granja. Detecta automáticamente el idioma del navegador y permite cambiar entre **ES/EN** en cualquier momento desde la barra superior sin recargar ni perder tu progreso. Funciona tanto en modo libre como cargando una partida guardada real para analizar cultivos rentables, regalos para aldeanos y avance del Centro Cívico en un solo lugar.
+**JunimoStats** es una aplicación web bilingüe (**Español / Inglés**) para jugadores de **Stardew Valley (v1.6)** —con soporte completo tanto para el juego **Vanilla** como para el mod **Stardew Valley Expanded (SVE v1.15.11)**— que ayuda a tomar mejores decisiones en la granja. Detecta automáticamente el idioma del navegador y permite cambiar entre **ES/EN** y entre **Vanilla / SVE** desde la barra superior sin recargar ni perder tu progreso. Funciona tanto en modo libre como cargando una partida guardada real (detectando SVE y sus lotes Normal o Difícil automáticamente) para analizar cultivos rentables, regalos para aldeanos y avance del Centro Cívico en un solo lugar.
 
 Cuenta con cinco módulos:
 
@@ -47,10 +47,10 @@ flowchart LR
 
 ```mermaid
 erDiagram
-    CROPS { string seedId  object name  number basePrice  number seedPrice  array seasons }
-    VILLAGERS { string key  object name  object birthday  bool canBeRomanced  array loves }
-    BUNDLES { number bundleId  string room  object name  object reward  array items }
-    FARMS { string accessToken  string farmName  string season  number day  number money  object communityCenter }
+    CROPS { string seedId  string source  object name  number basePrice  number seedPrice  array seasons }
+    VILLAGERS { string key  string source  object name  object birthday  bool canBeRomanced  array loves  object sveOverrides }
+    BUNDLES { number bundleId  string edition  string room  object name  object reward  array items }
+    FARMS { string accessToken  string farmName  string edition  string bundleVariant  string season  number day  number money  object communityCenter }
 
     FARMS }o..o{ CROPS : "simulaciones"
     FARMS }o..o{ VILLAGERS : "amistades"
@@ -59,8 +59,8 @@ erDiagram
 
 **Decisiones principales**
 
-- **Catálogos y estado separados:** `crops` (50), `villagers` (34) y `bundles` (31) son catálogos oficiales de solo lectura; `farms` guarda el progreso de cada partida.
-- **Documentos autocontenidos bilingües:** cada catálogo guarda sus nombres y notas en inglés y español (`{ en, es }`, `noteEn`, `depsEn`) usando las claves propias del juego.
+- **Catálogos unificados y filtrados por edición:** `crops` (`50` Vanilla + `12` SVE = `62`), `villagers` (`34` Vanilla con `sveOverrides` + `15` SVE = `49`) y `bundles` (`31` Vanilla + `31` SVE Normal + `31` SVE Difícil = `93`, con índice único `{ edition, bundleId }`) son catálogos de solo lectura filtrados por `?edition=`; `farms` guarda el progreso de cada partida.
+- **Documentos autocontenidos bilingües:** cada catálogo guarda sus nombres y notas en inglés y español (`{ en, es }`, `noteEn`, `depsEn`) usando las claves propias del juego y de SVE.
 - **Sin datos calculados ni XML:** los cálculos (ganancias, corazones, cumpleaños) se hacen en el navegador; en la base de datos solo se guarda el estado esencial de la granja.
 
 ---
@@ -74,9 +74,9 @@ JunimoStats/
 ├── models/            # Modelos de Mongoose (Crop, Villager, Bundle, Farm)
 ├── controllers/       # Lógica de las consultas y validaciones de la API
 ├── routes/            # Rutas montadas bajo /api
-├── scripts/           # Scripts atómicos de carga de catálogos (seeds) y textos editoriales ES/EN
+├── scripts/           # Seeds atómicos Vanilla/SVE, parser JSONC (sveParser.js) y textos editoriales ES/EN
 ├── data/              # (No incluida en git) Archivos .json del juego para los seeds
-├── public/            # Interfaz web (index.html, estilos, imágenes y JS modular)
+├── public/            # Interfaz web (index.html, estilos, imágenes Vanilla y assets/img/sve/)
 │   └── js/            # idiomas, estado, lectorPartida, apiGranjas, economia, relaciones, centroCivico y app
 ├── .env.example       # Plantilla de variables de entorno
 └── LICENSE            # Licencia ISC
@@ -118,6 +118,16 @@ Dentro de la carpeta de tu granja (por ejemplo `Granja_123456789`) elige el arch
    node scripts/seedVillagers.js
    node scripts/seedBundles.js
    ```
+   Para poblar o actualizar también el contenido de **Stardew Valley Expanded** (con el mod instalado en tu carpeta de `Mods` o indicando la ruta en `SVE_PATH`), agrega la bandera `--sve` (también soporta `--dry-run`):
+   ```bash
+   node scripts/seedCrops.js --sve --dry-run
+   node scripts/seedVillagers.js --sve --dry-run
+   node scripts/seedBundles.js --sve --dry-run
+
+   node scripts/seedCrops.js --sve
+   node scripts/seedVillagers.js --sve
+   node scripts/seedBundles.js --sve
+   ```
 4. Iniciar en local con `npm run dev` (o `npm start`) y abrir http://localhost:3000.
 
 **Despliegue en Vercel:** conectar el repositorio, agregar la variable `MONGODB_URI` en la configuración del proyecto y habilitar el acceso de red en MongoDB Atlas.
@@ -129,9 +139,9 @@ Dentro de la carpeta de tu granja (por ejemplo `Granja_123456789`) elige el arch
 | Ruta | Método | Parámetros | Descripción |
 |---|---|---|---|
 | `/api/health` | `GET` | — | Estado del servidor y MongoDB (`200` conectado, `503` desconectado) |
-| `/api/crops` | `GET` | `?season=` (opcional) | Lista de cultivos (`/:seedId` para uno) |
-| `/api/villagers` | `GET` | `?season=`, `?loves=` (opcionales) | Lista de aldeanos (`/:key` para uno) |
-| `/api/bundles` | `GET` | `?room=` (opcional) | Lista de lotes del Centro Cívico (`/:bundleId` para uno) |
+| `/api/crops` | `GET` | `?edition=vanilla\|sve`, `?season=` (opcionales) | Lista de cultivos (`/:seedId` para uno; Vanilla por defecto) |
+| `/api/villagers` | `GET` | `?edition=vanilla\|sve`, `?season=`, `?loves=` (opcionales) | Lista de aldeanos (`/:key` para uno; fusiona `sveOverrides` en servidor cuando `edition=sve`) |
+| `/api/bundles` | `GET` | `?edition=vanilla\|sve\|sve-hard`, `?room=` (opcionales) | Lista de lotes del Centro Cívico (`/:bundleId` para uno; Vanilla por defecto) |
 | `/api/farms` | `POST` | JSON de la granja | Guarda una partida y devuelve su `accessToken` |
 | `/api/farms/:accessToken` | `GET`, `PUT`, `DELETE` | `accessToken` | Consultar, actualizar o eliminar una granja guardada |
 
@@ -139,7 +149,9 @@ Dentro de la carpeta de tu granja (por ejemplo `Granja_123456789`) elige el arch
 
 ## 8. Alcance y limitaciones
 
-El proyecto soporta únicamente **contenido oficial (vanilla) de Stardew Valley 1.6**. Al cargar partidas con mods, los aldeanos, objetos e ingredientes adicionales se ignoran (y se muestra un aviso si los lotes del Centro Cívico difieren del estándar).
+El proyecto soporta **contenido oficial (vanilla) de Stardew Valley 1.6** y **Stardew Valley Expanded (SVE v1.15.11)**, incluyendo sus cultivos, aldeanos sociales (y cambios de SVE como *Rasmodius* casable y gustos adicionales), así como los lotes del Centro Cívico de **SVE Normal** y **SVE Difícil** con sus notas y dependencias en ES/EN.
+
+Al cargar partidas con otros mods de expansión (por ejemplo *Ridgeside Village* o *East Scarp*) o lotes personalizados fuera de Vanilla/SVE, los aldeanos y objetos no reconocidos se ignoran y se muestra un aviso si el Centro Cívico difiere de las variantes soportadas.
 
 ---
 
@@ -154,4 +166,4 @@ El proyecto soporta únicamente **contenido oficial (vanilla) de Stardew Valley 
 
 Distribuido bajo licencia **ISC** (ver [LICENSE](LICENSE)).
 
-*Stardew Valley* es propiedad de **ConcernedApe**. JunimoStats es un proyecto estudiantil y de aficionados sin relación oficial con él, y este repositorio no incluye archivos del juego.
+*Stardew Valley* es propiedad de **ConcernedApe** y *Stardew Valley Expanded* es creado por **FlashShifter**. JunimoStats es un proyecto estudiantil y de aficionados sin relación oficial con ellos, y este repositorio no redistribuye archivos fuente del juego ni del mod.
