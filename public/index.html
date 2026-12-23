@@ -87,7 +87,7 @@
       <section class="panel-hud" aria-label="Estado de la granja" data-i18n-aria="hud.panelAria">
         <div class="hud-top-row">
           <div class="farm-header">
-            <div class="avatar-frame" aria-label="Mascota Junimo" data-i18n-aria="hud.avatarAria">
+            <div class="avatar-frame" role="img" aria-label="Mascota Junimo" data-i18n-aria="hud.avatarAria">
               <img class="junimo-sprite" src="assets/img/Junimo.gif" alt="Junimo" data-i18n-alt="hud.junimoAlt" width="48" height="48">
             </div>
             <div class="farm-title-block">
@@ -105,7 +105,7 @@
 
               <dialog class="save-help-modal" id="save-help-modal" aria-labelledby="save-help-title">
                 <div class="save-help-header">
-                  <h3 id="save-help-title" data-i18n="saveHelp.title">¿Dónde está mi partida?</h3>
+                  <h2 id="save-help-title" data-i18n="saveHelp.title">¿Dónde está mi partida?</h2>
                   <button type="button" class="close-btn" id="close-save-help-btn" aria-label="Cerrar" data-i18n-aria="saveHelp.closeAria">X</button>
                 </div>
 
@@ -233,7 +233,7 @@
         </div>
 
         <!-- Fila de selectores por cada una de las 5 habilidades -->
-        <div class="skills-grid" id="skills-grid" aria-label="Profesiones por habilidad" data-i18n-aria="hud.skillsAria"></div>
+        <div class="skills-grid" id="skills-grid" role="group" aria-label="Profesiones por habilidad" data-i18n-aria="hud.skillsAria"></div>
 
         <!-- Aviso discreto cuando la fecha actual coincide con el cumpleaños de un aldeano -->
         <div class="birthday-banner" id="birthday-banner" role="status" aria-live="polite" hidden></div>
@@ -288,7 +288,7 @@
                 <canvas id="crops-scatter-chart" role="img" aria-label="Gráfica de dispersión de rentabilidad de cultivos" data-i18n-aria="econ.chartAria" width="640" height="260"></canvas>
                 <div class="chart-tooltip" id="chart-tooltip" hidden></div>
               </div>
-              <div class="chart-legend" aria-label="Leyenda de la gráfica" data-i18n-aria="econ.legendAria">
+              <div class="chart-legend" role="group" aria-label="Leyenda de la gráfica" data-i18n-aria="econ.legendAria">
                 <span class="legend-item"><span class="legend-swatch is-best"></span><span data-i18n="econ.legendBest">Mejor cultivo hoy</span></span>
                 <span class="legend-item"><span class="legend-swatch is-ok"></span><span data-i18n="econ.legendOk">A tiempo y rentable</span></span>
                 <span class="legend-item"><span class="legend-swatch is-bad"></span><span data-i18n="econ.legendBad">Pérdida o fuera de plazo</span></span>
@@ -383,15 +383,15 @@
               <table class="stardew-table">
                 <thead>
                   <tr>
-                    <th data-i18n="econ.thCrop">Cultivo</th>
-                    <th data-i18n="econ.thSeeds">Semillas</th>
-                    <th data-i18n="econ.thInvestment">Inversión</th>
-                    <th data-i18n="econ.thGrowth">Crecimiento</th>
-                    <th data-i18n="econ.thLastDay">Último Día</th>
-                    <th data-i18n="econ.thProfitDay">Ganancia/Día</th>
-                    <th data-i18n="econ.thTotalProfit">Ganancia Total</th>
-                    <th data-i18n="econ.thStatus">Estado</th>
-                    <th></th>
+                    <th scope="col" data-i18n="econ.thCrop">Cultivo</th>
+                    <th scope="col" data-i18n="econ.thSeeds">Semillas</th>
+                    <th scope="col" data-i18n="econ.thInvestment">Inversión</th>
+                    <th scope="col" data-i18n="econ.thGrowth">Crecimiento</th>
+                    <th scope="col" data-i18n="econ.thLastDay">Último Día</th>
+                    <th scope="col" data-i18n="econ.thProfitDay">Ganancia/Día</th>
+                    <th scope="col" data-i18n="econ.thTotalProfit">Ganancia Total</th>
+                    <th scope="col" data-i18n="econ.thStatus">Estado</th>
+                    <th scope="col"><span class="sr-only" data-i18n="econ.thActions">Acciones</span></th>
                   </tr>
                 </thead>
                 <tbody id="active-crops-tbody">
@@ -565,11 +565,11 @@
                   gestionar regalos y amistad con los aldeanos, y dar seguimiento al Centro Cívico
                   importando directamente tu archivo de partida.
                 </p>
-                <div class="about-stack" aria-label="Tecnologías utilizadas" data-i18n-aria="about.stackAria">
-                  <span class="about-chip">Node.js</span>
-                  <span class="about-chip">Express</span>
-                  <span class="about-chip">MongoDB (NoSQL)</span>
-                  <span class="about-chip">HTML / CSS / JS</span>
+                <div class="about-stack" role="list" aria-label="Tecnologías utilizadas" data-i18n-aria="about.stackAria">
+                  <span class="about-chip" role="listitem">Node.js</span>
+                  <span class="about-chip" role="listitem">Express</span>
+                  <span class="about-chip" role="listitem">MongoDB (NoSQL)</span>
+                  <span class="about-chip" role="listitem">HTML / CSS / JS</span>
                 </div>
               </div>
             </div>
@@ -617,10 +617,10 @@
               <article class="inv-slot team-card">
                 <div class="team-card-head">
                   <div class="team-avatar">
-                    <img class="team-portrait" src="assets/img/dess.jpeg" alt="Retrato pixel art de Dessiré Saucedo Dominguez" data-i18n-alt="about.dessAlt" width="96" height="96" loading="lazy" decoding="async">
+                    <img class="team-portrait" src="assets/img/dess.jpeg" alt="Retrato pixel art de Dessiré Saucedo Domínguez" data-i18n-alt="about.dessAlt" width="96" height="96" loading="lazy" decoding="async">
                   </div>
                   <div class="team-identity">
-                    <h3 class="team-name">Dessiré Saucedo Dominguez</h3>
+                    <h3 class="team-name">Dessiré Saucedo Domínguez</h3>
                     <span class="team-handle">@dsaucedod</span>
                   </div>
                 </div>

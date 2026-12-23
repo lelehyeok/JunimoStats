@@ -533,12 +533,21 @@ if (calcFriendshipBook) {
 
   input.removeAttribute('list');
   input.setAttribute('autocomplete', 'off');
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-expanded', 'false');
+  input.setAttribute('aria-controls', 'gift-autocomplete-menu');
 
   const wrap = document.createElement('div');
   wrap.className = 'gift-autocomplete';
 
   const menu = document.createElement('ul');
+  menu.id = 'gift-autocomplete-menu';
   menu.className = 'gift-autocomplete-menu';
+  menu.setAttribute('role', 'listbox');
+  const menuLabel = input.getAttribute('aria-label') || (typeof t === 'function' ? t('rel.searchAria') : '');
+  if (menuLabel) menu.setAttribute('aria-label', menuLabel);
+  menu.setAttribute('data-i18n-aria', 'rel.searchAria');
 
   input.parentNode.insertBefore(wrap, input);
   wrap.appendChild(input);
@@ -548,16 +557,23 @@ if (calcFriendshipBook) {
 
   function closeMenu() {
     wrap.classList.remove('open');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
     activeIndex = -1;
   }
 
   function updateActiveItem() {
     const items = menu.querySelectorAll('li');
     for (let i = 0; i < items.length; i++) {
-      items[i].classList.toggle('is-active', i === activeIndex);
+      const isActive = i === activeIndex;
+      items[i].classList.toggle('is-active', isActive);
+      items[i].setAttribute('aria-selected', isActive ? 'true' : 'false');
     }
     if (activeIndex >= 0 && items[activeIndex]) {
+      input.setAttribute('aria-activedescendant', items[activeIndex].id);
       items[activeIndex].scrollIntoView({ block: 'nearest' });
+    } else {
+      input.removeAttribute('aria-activedescendant');
     }
   }
 
@@ -570,22 +586,28 @@ if (calcFriendshipBook) {
   function showMenu() {
     const query = normalizeText(input.value.trim());
     const fragment = document.createDocumentFragment();
-    let hasMatches = false;
+    let matchIndex = 0;
 
     for (let i = 0; i < datalist.options.length; i++) {
       const val = datalist.options[i].value;
       if (!query || normalizeText(val).indexOf(query) !== -1) {
         const li = document.createElement('li');
+        li.id = `gift-opt-${matchIndex}`;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', 'false');
         li.textContent = val;
         fragment.appendChild(li);
-        hasMatches = true;
+        matchIndex += 1;
       }
     }
 
+    const hasMatches = matchIndex > 0;
     menu.textContent = '';
     menu.appendChild(fragment);
     activeIndex = -1;
     wrap.classList.toggle('open', hasMatches);
+    input.setAttribute('aria-expanded', hasMatches ? 'true' : 'false');
+    input.removeAttribute('aria-activedescendant');
   }
 
   menu.addEventListener('click', (e) => {
@@ -598,10 +620,10 @@ if (calcFriendshipBook) {
   input.addEventListener('input', showMenu);
   input.addEventListener('click', (e) => {
     e.stopPropagation();
-    showMenu();
+    if (!wrap.classList.contains('open')) showMenu();
   });
 
-  // Fase de captura (true) para interceptar Enter antes del listener original de app.js
+  // Fase de captura (true) para interceptar Enter antes del listener bubble de relaciones.js
   input.addEventListener('keydown', (e) => {
     const isOpen = wrap.classList.contains('open');
     const items = menu.querySelectorAll('li');
@@ -621,12 +643,12 @@ if (calcFriendshipBook) {
     } else if (e.key === 'Enter') {
       if (isOpen && activeIndex >= 0 && items[activeIndex]) {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         selectValue(items[activeIndex].textContent);
       } else {
         closeMenu();
       }
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
       closeMenu();
     }
   }, true);

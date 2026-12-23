@@ -141,6 +141,7 @@ const I18N_MESSAGES = {
     'econ.thProfitDay': 'Ganancia/Día',
     'econ.thTotalProfit': 'Ganancia Total',
     'econ.thStatus': 'Estado',
+    'econ.thActions': 'Acciones',
     'econ.cropOption': '{name} ({cost}g · {days}d)',
     'econ.loadError':
       'No se pudo cargar el catálogo de cultivos. Revisa que el servidor esté funcionando.',
@@ -298,7 +299,7 @@ const I18N_MESSAGES = {
     'about.valeRole': 'Desarrollo Frontend & UI',
     'about.valeDesc':
       'Interfaz temática de Stardew Valley, componentes interactivos, responsividad y experiencia de usuario.',
-    'about.dessAlt': 'Retrato pixel art de Dessiré Saucedo Dominguez',
+    'about.dessAlt': 'Retrato pixel art de Dessiré Saucedo Domínguez',
     'about.dessRole': 'Backend & Base de Datos',
     'about.dessDesc':
       'Modelado NoSQL en MongoDB, endpoints de la API REST y sincronización de granjas.',
@@ -467,6 +468,7 @@ const I18N_MESSAGES = {
     'econ.thProfitDay': 'Profit/Day',
     'econ.thTotalProfit': 'Total Profit',
     'econ.thStatus': 'Status',
+    'econ.thActions': 'Actions',
     'econ.cropOption': '{name} ({cost}g · {days}d)',
     'econ.loadError':
       'Could not load the crop catalog. Please check that the server is running.',
@@ -624,7 +626,7 @@ const I18N_MESSAGES = {
     'about.valeRole': 'Frontend & UI Development',
     'about.valeDesc':
       'Stardew Valley-themed interface, interactive components, responsiveness, and user experience.',
-    'about.dessAlt': 'Pixel art portrait of Dessiré Saucedo Dominguez',
+    'about.dessAlt': 'Pixel art portrait of Dessiré Saucedo Domínguez',
     'about.dessRole': 'Backend & Database',
     'about.dessDesc':
       'MongoDB NoSQL modeling, REST API endpoints, and farm synchronization.',
