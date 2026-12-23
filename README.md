@@ -118,7 +118,7 @@ Dentro de la carpeta de tu granja (por ejemplo `Granja_123456789`) elige el arch
    node scripts/seedVillagers.js
    node scripts/seedBundles.js
    ```
-   Para poblar o actualizar también el contenido de **Stardew Valley Expanded** (con el mod instalado en tu carpeta de `Mods` o indicando la ruta en `SVE_PATH`), agrega la bandera `--sve` (también soporta `--dry-run`):
+   Para poblar o actualizar también el contenido de **Stardew Valley Expanded** (con el mod instalado en tu carpeta de `Mods` o indicando la ruta en `SVE_MOD_DIR`), agrega la bandera `--sve` (también soporta `--dry-run`):
    ```bash
    node scripts/seedCrops.js --sve --dry-run
    node scripts/seedVillagers.js --sve --dry-run

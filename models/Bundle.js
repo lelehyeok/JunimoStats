@@ -37,7 +37,7 @@ const bundleItemSchema = new mongoose.Schema(
     minQuality: { type: Number, enum: [0, 1, 2, 4], default: 0 }, // codigos del XML: 0 normal, 1 plata, 2 oro, 4 iridio
     name: localizedName,
     seasons: { type: [String], enum: SEASONS, default: [] }, // [] = cualquier estacion
-    // textos escritos a mano en scripts/bundleEditorial.js
+    // textos escritos a mano en scripts/bundleEditorial.js y scripts/bundleEditorialSve.js
     note: { type: String, default: null, trim: true },
     deps: { type: [String], default: [] },
     noteEn: { type: String, default: null, trim: true },

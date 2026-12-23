@@ -366,3 +366,263 @@ export const SVE_ITEM_EDITORIAL = {
     ],
   },
 };
+
+// Overrides editoriales ES/EN para ítems vanilla añadidos o con cantidades cambiadas en SVE Normal y SVE Difícil
+export const SVE_EXTRA_EDITORIAL = {
+  '17:330': {
+    note: 'Cavar tierra con la azada (granja, playa, Las minas o Isla Jengibre)',
+    deps: [
+      'Usar la azada sobre tierra, puntos de artefacto o parches de arena/tierra en la granja, La playa o Las minas',
+      'También sale al picar nodos de arcilla en la Zona de excavación de Isla Jengibre o al abrir Geodas',
+    ],
+    noteEn: 'Till dirt with a Hoe (Farm, Beach, The Mines, or Ginger Island)',
+    depsEn: [
+      'Hoe dirt, artifact spots, or soft soil/sand on the Farm, The Beach, or inside The Mines',
+      'Also drops from clay nodes at the Ginger Island Dig Site or from cracking Geodes',
+    ],
+  },
+  '35:297': {
+    note: 'Comprar en la tienda de Pierre (100o) o fabricar con 10 de Fibra (receta 1.000o)',
+    deps: [
+      'Opción 1: comprar 30 Parches de hierba en la tienda de Pierre (100o cada uno = 3.000o total)',
+      'Opción 2: comprar la receta de Parche de hierba a Pierre (1.000o) y fabricar 30 con 300 de Fibra (cortando maleza o en Las minas)',
+    ],
+    noteEn: "Buy at Pierre's General Store (100g) or craft with 10 Fiber (recipe 1,000g)",
+    depsEn: [
+      "Option 1: buy 30 Grass Starters at Pierre's General Store (100g each = 3,000g total)",
+      "Option 2: buy the Grass Starter recipe from Pierre (1,000g) and craft 30 using 300 Fiber (from weeds or The Mines)",
+    ],
+  },
+  'sve:17:388': {
+    note: 'Talar árboles con el hacha (499 unidades)',
+    deps: [
+      'Talar árboles y ramas en la granja, la Montaña o el Bosque Tizón con el hacha (plantar semillas de árbol para reponer)',
+      'Juntar 499 de Madera (o comprarla en la carpintería de Robin)',
+    ],
+    noteEn: 'Chop trees with an Axe (499 Wood)',
+    depsEn: [
+      'Chop trees and branches on the Farm, The Mountain, or Cindersap Forest with an Axe (replant tree seeds as needed)',
+      "Collect 499 Wood (or buy it at Robin's Carpenter Shop)",
+    ],
+  },
+  'sve-hard:17:388': {
+    note: 'Talar árboles con el hacha (999 unidades)',
+    deps: [
+      'Talar árboles en la granja, la Montaña, el Bosque Tizón y el Bosque Tizón Occidental (replantando semillas)',
+      'Juntar 999 de Madera (o comprarla en la carpintería de Robin)',
+    ],
+    noteEn: 'Chop trees with an Axe (999 Wood)',
+    depsEn: [
+      'Chop trees on the Farm, The Mountain, Cindersap Forest, and Western Cindersap Forest (replanting tree seeds)',
+      "Collect 999 Wood (or buy it at Robin's Carpenter Shop)",
+    ],
+  },
+  'sve:17:390': {
+    note: 'Picar rocas en la granja o en Las minas (199 unidades)',
+    deps: [
+      'Romper rocas con el pico en la granja o en cualquier piso de Las minas',
+      'Juntar 199 de Piedra (o comprarla en la carpintería de Robin)',
+    ],
+    noteEn: 'Break rocks on the Farm or in The Mines (199 Stone)',
+    depsEn: [
+      'Break rocks with a Pickaxe on the Farm or on any floor of The Mines',
+      "Collect 199 Stone (or buy it at Robin's Carpenter Shop)",
+    ],
+  },
+  'sve-hard:17:390': {
+    note: 'Picar rocas en la granja o en Las minas (499 unidades)',
+    deps: [
+      'Romper rocas con el pico (o bombas) en Las minas o en la Cantera',
+      'Juntar 499 de Piedra (o comprarla en la carpintería de Robin)',
+    ],
+    noteEn: 'Break rocks on the Farm or in The Mines (499 Stone)',
+    depsEn: [
+      'Break rocks with a Pickaxe (or bombs) in The Mines or the Quarry',
+      "Collect 499 Stone (or buy it at Robin's Carpenter Shop)",
+    ],
+  },
+  'sve-hard:3:24': {
+    note: 'Primavera · 4 días · 10 unidades calidad oro',
+    deps: [
+      'Aplicar Fertilizante básico o de calidad antes de sembrar',
+      'Plantar suficientes Semillas de chirivía (20o en tienda de Pierre) a más tardar el día 24 de Primavera',
+      'Cosechar y guardar 10 unidades con estrella de oro',
+    ],
+    noteEn: 'Spring · 4 days · 10 Gold quality',
+    depsEn: [
+      'Apply Basic or Quality Fertilizer before planting',
+      "Plant plenty of Parsnip Seeds (20g at Pierre's) no later than Spring 24",
+      'Harvest and save 10 Gold-star units',
+    ],
+  },
+  'sve-hard:3:254': {
+    note: 'Verano · 12 días · 10 unidades calidad oro',
+    deps: [
+      'Aplicar Fertilizante básico o de calidad en la tierra labrada antes de plantar',
+      'Plantar Semillas de melón (80o en tienda de Pierre) a más tardar el día 16 de Verano',
+      'Cosechar (mejor con nivel alto de Agricultura) y guardar 10 unidades con estrella de oro',
+    ],
+    noteEn: 'Summer · 12 days · 10 Gold quality',
+    depsEn: [
+      'Apply Basic or Quality Fertilizer to tilled soil before planting',
+      "Plant Melon Seeds (80g at Pierre's) no later than Summer 16",
+      'Harvest (higher Farming level improves odds) and save 10 Gold-star units',
+    ],
+  },
+  'sve-hard:3:276': {
+    note: 'Otoño · 13 días · 10 unidades calidad oro',
+    deps: [
+      'Aplicar Fertilizante básico o de calidad antes de sembrar',
+      'Plantar Semillas de calabaza (100o en tienda de Pierre) a más tardar el día 15 de Otoño',
+      'Cosechar y guardar 10 unidades con estrella de oro',
+    ],
+    noteEn: 'Fall · 13 days · 10 Gold quality',
+    depsEn: [
+      'Apply Basic or Quality Fertilizer before planting',
+      "Plant Pumpkin Seeds (100g at Pierre's) no later than Fall 15",
+      'Harvest and save 10 Gold-star units',
+    ],
+  },
+  'sve-hard:3:270': {
+    note: 'Verano y Otoño · 14 días · 10 unidades calidad oro',
+    deps: [
+      'Aplicar Fertilizante básico o de calidad antes de sembrar (dura varias cosechas)',
+      'Plantar Semillas de maíz (150o en tienda de Pierre) al inicio de Verano para tener muchas cosechas hasta Otoño',
+      'Ir guardando 10 unidades con estrella de oro',
+    ],
+    noteEn: 'Summer & Fall · 14 days · 10 Gold quality',
+    depsEn: [
+      'Apply Basic or Quality Fertilizer before planting (lasts across harvests)',
+      "Plant Corn Seeds (150g at Pierre's) at the start of Summer for harvests all the way through Fall",
+      'Save 10 Gold-star units as you harvest',
+    ],
+  },
+  'sve-hard:22:766': {
+    note: 'Botín de Babas en cualquier piso de Las minas (199 unidades)',
+    deps: [
+      'Derrotar Babas (verdes, azules o rojas) en Las minas o el Bosque Secreto',
+      'Acumular 199 unidades de Baba (también se consigue en el Corral de babas o con Krobus los lunes)',
+    ],
+    noteEn: 'Slime drop on any floor of The Mines (199 Slime)',
+    depsEn: [
+      'Defeat Slimes (green, blue, or red) in The Mines or the Secret Woods',
+      'Accumulate 199 Slime (also produced in a Slime Hutch or sold by Krobus on Mondays)',
+    ],
+  },
+  'sve-hard:22:767': {
+    note: 'Murciélagos en Las minas (pisos 31-119) · 30 unidades',
+    deps: [
+      'Derrotar Murciélagos (pisos 31-39), Murciélagos de hielo (41-79) o Murciélagos de lava (80-119)',
+      'Juntar 30 Alas de murciélago (Krobus también vende 10 los domingos en Las cloacas)',
+    ],
+    noteEn: 'Bats in The Mines (floors 31-119) · 30 Bat Wings',
+    depsEn: [
+      'Defeat Bats (floors 31-39), Frost Bats (41-79), or Lava Bats (80-119)',
+      'Collect 30 Bat Wings (Krobus also sells 10 on Sundays in The Sewers)',
+    ],
+  },
+  'sve-hard:35:262': {
+    note: 'Verano y Otoño · 4 días · Cosechar con guadaña (50 unidades)',
+    deps: [
+      'Comprar al menos 50 Semillas de trigo en la tienda de Pierre (10o cada una)',
+      'Plantar en Verano o a más tardar el día 24 de Otoño y regar 4 días',
+      'Cosechar con la guadaña (además da Heno al azar si tienes Silo)',
+    ],
+    noteEn: 'Summer & Fall · 4 days · Harvest with Scythe (50 units)',
+    depsEn: [
+      "Buy at least 50 Wheat Seeds at Pierre's General Store (10g each)",
+      'Plant in Summer or no later than Fall 24 and water for 4 days',
+      'Harvest with a Scythe (also drops Hay if you own a Silo)',
+    ],
+  },
+  'sve-hard:35:178': {
+    note: 'Segar hierba con Silo construido o comprar en Rancho de Marnie (99 unidades)',
+    deps: [
+      'Opción 1: construir un Silo con Robin y segar hierba en la granja con la guadaña (sacarlo de la tolva del Corral o Establo)',
+      'Opción 2: comprar 99 de Heno directamente en el Rancho de Marnie (50o cada uno = 4.950o total)',
+    ],
+    noteEn: "Scythe grass with a Silo or buy at Marnie's Ranch (99 Hay)",
+    depsEn: [
+      'Option 1: build a Silo with Robin and scythe grass on the Farm (withdraw Hay from a Coop/Barn hopper)',
+      "Option 2: buy 99 Hay directly from Marnie's Ranch (50g each = 4,950g total)",
+    ],
+  },
+  'sve-hard:35:613': {
+    note: 'Árbol de manzana (Otoño, 28 días) o Cueva de murciélagos (5 unidades)',
+    deps: [
+      'Comprar un Brote de manzano en la tienda de Pierre (4.000o) y plantarlo al menos 28 días antes de Otoño (o en el Invernadero)',
+      'Recoger 5 Manzanas en Otoño (también pueden acumularse en la Cueva de murciélagos)',
+    ],
+    noteEn: 'Apple Tree (Fall, 28 days) or Fruit Bat Cave (5 units)',
+    depsEn: [
+      "Buy an Apple Sapling at Pierre's General Store (4,000g) and plant it at least 28 days before Fall (or in the Greenhouse)",
+      'Harvest 5 Apples in Fall (can also spawn in the Fruit Bat Cave)',
+    ],
+  },
+  'sve-hard:36:454': {
+    note: '28 días (+rebrote cada 7) · 10 unidades calidad oro',
+    deps: [
+      'Donar el artefacto Semilla milenaria al Museo para recibir las Semillas milenarias plantables',
+      'Plantarlas en Primavera/Verano (o todo el año en el Invernadero) con Fertilizante de calidad',
+      'Esperar 28 días y cosechar cada 7 días hasta juntar 10 con estrella de oro',
+    ],
+    noteEn: '28 days (+regrows every 7) · 10 Gold quality',
+    depsEn: [
+      'Donate the Ancient Seed artifact to the Museum to receive plantable Ancient Seeds',
+      'Plant in Spring/Summer (or year-round in the Greenhouse) with Quality Fertilizer',
+      'Wait 28 days and harvest every 7 days until you have 10 Gold-star fruits',
+    ],
+  },
+};
+
+// Notas y dependencias ES/EN para los 4 lotes de oro de la Caja fuerte en SVE Difícil
+export const SVE_GOLD_EDITORIAL = {
+  'sve-hard:23': {
+    note: 'Pago directo de 5.000o en la Caja fuerte (SVE Difícil)',
+    deps: [
+      'Completar al menos 4 lotes en otras salas para desbloquear la Caja fuerte',
+      'Ahorrar 5.000o (cosechas, pesca o productos artesanales) y comprar el lote para recibir 5 Pasteles de chocolate',
+    ],
+    noteEn: 'Direct 5,000g payment in the Vault (SVE Hard)',
+    depsEn: [
+      'Complete at least 4 bundles in other rooms to unlock the Vault',
+      'Save 5,000g (crops, fishing, or artisan goods) and purchase the bundle to receive 5 Chocolate Cakes',
+    ],
+  },
+  'sve-hard:24': {
+    note: 'Pago directo de 10.000o en la Caja fuerte (SVE Difícil)',
+    deps: [
+      'Desbloquear la Caja fuerte completando 4 lotes previos',
+      'Reunir 10.000o y pagar el lote para recibir 60 Fertilizantes deluxe',
+    ],
+    noteEn: 'Direct 10,000g payment in the Vault (SVE Hard)',
+    depsEn: [
+      'Unlock the Vault by completing 4 previous bundles',
+      'Save 10,000g and purchase the bundle to receive 60 Quality Fertilizers',
+    ],
+  },
+  'sve-hard:25': {
+    note: 'Pago directo de 20.000o en la Caja fuerte (SVE Difícil)',
+    deps: [
+      'Desbloquear la Caja fuerte completando 4 lotes previos',
+      'Reunir 20.000o (recomendado con Barriles o Tarros de conserva) para recibir 2 Pararrayos',
+    ],
+    noteEn: 'Direct 20,000g payment in the Vault (SVE Hard)',
+    depsEn: [
+      'Unlock the Vault by completing 4 previous bundles',
+      'Save 20,000g (Kegs or Preserves Jars speed this up) to receive 2 Lightning Rods',
+    ],
+  },
+  'sve-hard:26': {
+    note: 'Pago directo de 50.000o en la Caja fuerte (SVE Difícil)',
+    deps: [
+      'Desbloquear la Caja fuerte (85.000o en total para completar los 4 lotes de oro en SVE Difícil)',
+      'Ahorrar 50.000o con cultivos de alto valor o vino/mermelada; al pagarlo recibes 2 Cristalarios y reparas el Autobús al Desierto',
+    ],
+    noteEn: 'Direct 50,000g payment in the Vault (SVE Hard)',
+    depsEn: [
+      'Unlock the Vault (85,000g total to finish all 4 Vault bundles in SVE Hard)',
+      'Save 50,000g with high-value crops or artisan goods; purchasing grants 2 Crystalariums and repairs the Bus to the Desert',
+    ],
+  },
+};

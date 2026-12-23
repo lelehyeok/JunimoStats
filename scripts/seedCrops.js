@@ -255,7 +255,7 @@ async function main() {
     }
   }
   if (invalidCount > 0) throw new Error('Hay documentos que no cumplen el esquema');
-  if (sveMode && problems.length > 0) throw new Error('Hay cultivos SVE sin resolver; revisa los avisos');
+  if (problems.length > 0) throw new Error('Hay cultivos sin resolver; revisa los avisos');
 
   const withGold = docs.filter((d) => d.seedPrice !== null);
   const noGold = docs.filter((d) => d.seedPrice === null).map((d) => d.seedName.en);

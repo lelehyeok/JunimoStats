@@ -139,7 +139,8 @@ function parseTastes(tasteString) {
 
 export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn, namesEs }) {
   const docs = [];
-  const problems = [];
+  const warnings = [];
+  const errors = [];
   const universalLoves = (tastes.Universal_Love ?? '').split(' ').filter(Boolean);
 
   for (const [key, tasteString] of Object.entries(tastes)) {
@@ -147,7 +148,7 @@ export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn
 
     const character = characters[key];
     if (!character) {
-      problems.push(`Aldeano ${key}: no aparece en Characters.json`);
+      errors.push(`Aldeano ${key}: no aparece en Characters.json`);
       continue;
     }
 
@@ -158,7 +159,7 @@ export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn
     const universalForThisVillager = universalLoves.filter((id) => !otherLevels.has(id));
     const skipped = universalLoves.filter((id) => otherLevels.has(id));
     if (skipped.length > 0) {
-      problems.push(`${key}: no se copian los amores universales ${skipped.join(', ')} (los tiene en otro nivel)`);
+      warnings.push(`${key}: no se copian los amores universales ${skipped.join(', ')} (los tiene en otro nivel)`);
     }
 
     const loves = [];
@@ -188,12 +189,13 @@ export function buildVillagers({ characters, tastes, objects, objectsEs, namesEn
     });
   }
 
-  return { docs, problems };
+  return { docs, warnings, errors, problems: [...warnings, ...errors] };
 }
 
 export function buildSveVillagers(sveCtx, vanillaData, npcDocs) {
   const docs = [];
-  const problems = [];
+  const warnings = [];
+  const errors = [];
   const resolvedNpcDocs = npcDocs ?? (sveCtx?.cpDir ? loadSveNpcDocs(sveCtx.cpDir) : []);
   const { characters, tastes, textOpsByNpc } = collectSveNpcData(resolvedNpcDocs);
 
@@ -205,7 +207,7 @@ export function buildSveVillagers(sveCtx, vanillaData, npcDocs) {
     const character = characters[key];
     const tasteString = tastes[key];
     if (!character || !tasteString) {
-      problems.push(`Aldeano SVE ${key}: falta en Data/Characters o Data/NPCGiftTastes de code/NPCs/`);
+      errors.push(`Aldeano SVE ${key}: falta en Data/Characters o Data/NPCGiftTastes de code/NPCs/`);
       continue;
     }
 
@@ -222,7 +224,7 @@ export function buildSveVillagers(sveCtx, vanillaData, npcDocs) {
     const universalForThisVillager = combinedUniversalLoves.filter((id) => !otherLevels.has(cleanItemId(id)));
     const skipped = combinedUniversalLoves.filter((id) => otherLevels.has(cleanItemId(id)));
     if (skipped.length > 0) {
-      problems.push(`${key}: no se copian los amores universales ${skipped.join(', ')} (los tiene en otro nivel)`);
+      warnings.push(`${key}: no se copian los amores universales ${skipped.join(', ')} (los tiene en otro nivel)`);
     }
 
     const loves = [];
@@ -261,7 +263,7 @@ export function buildSveVillagers(sveCtx, vanillaData, npcDocs) {
     });
   }
 
-  return { docs, problems };
+  return { docs, warnings, errors, problems: [...warnings, ...errors] };
 }
 
 export function buildSveVanillaOverrides(sveCtx, vanillaData, npcDocs) {
@@ -324,19 +326,21 @@ async function main() {
   const vanillaData = { characters, tastes, objects, objectsEs, namesEn, namesEs };
 
   let docs;
-  let problems;
+  let warnings;
+  let errors;
   let overrides = null;
 
   if (sveMode) {
     const sveCtx = await loadSveContext();
     const npcDocs = loadSveNpcDocs(sveCtx.cpDir);
-    ({ docs, problems } = buildSveVillagers(sveCtx, vanillaData, npcDocs));
+    ({ docs, warnings, errors } = buildSveVillagers(sveCtx, vanillaData, npcDocs));
     overrides = buildSveVanillaOverrides(sveCtx, vanillaData, npcDocs);
   } else {
-    ({ docs, problems } = buildVillagers(vanillaData));
+    ({ docs, warnings, errors } = buildVillagers(vanillaData));
   }
 
-  problems.forEach((p) => console.warn(`Aviso: ${p}`));
+  warnings.forEach((w) => console.warn(`Aviso: ${w}`));
+  errors.forEach((e) => console.error(`Error: ${e}`));
   console.log(`Aldeanos ${sveMode ? 'SVE ' : ''}construidos: ${docs.length}`);
 
   let invalidCount = 0;
@@ -349,6 +353,7 @@ async function main() {
     }
   }
   if (invalidCount > 0) throw new Error('Hay documentos que no cumplen el esquema');
+  if (errors.length > 0) throw new Error('Hay aldeanos sin resolver; se aborta escritura en Atlas');
 
   const distinctItems = new Set(docs.flatMap((d) => d.loves.map((l) => l.itemId)));
   console.log(`Regalos distintos entre todos los aldeanos: ${distinctItems.size}`);
@@ -394,8 +399,16 @@ async function main() {
       ];
       const bulkResult = await Villager.bulkWrite(ops, { ordered: false });
       const deleteResult = await Villager.deleteMany({ source: 'sve', key: { $nin: validKeys } });
+      const expectedOverrides = Object.keys(overrides || {}).length;
+      const existingSveCount = docs.length - (bulkResult.upsertedCount ?? 0);
+      const matchedOverrides = Math.max(0, (bulkResult.matchedCount ?? 0) - existingSveCount);
+      if (expectedOverrides > 0 && matchedOverrides < expectedOverrides) {
+        console.warn(
+          `Aviso: solo coincidieron ${matchedOverrides} de ${expectedOverrides} aldeanos vanilla para sveOverrides (ejecuta primero seedVillagers.js sin --sve si faltan en Atlas).`
+        );
+      }
       console.log(
-        `Sincronizados ${docs.length} aldeanos SVE y ${Object.keys(overrides || {}).length} overrides vanilla en "${Villager.collection.name}" ` +
+        `Sincronizados ${docs.length} aldeanos SVE y ${matchedOverrides}/${expectedOverrides} overrides vanilla en "${Villager.collection.name}" ` +
           `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, eliminados: ${deleteResult.deletedCount ?? 0}).`
       );
     } else {

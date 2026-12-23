@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
 import Bundle, { ROOMS } from '../models/Bundle.js';
 import { ROOM_EDITORIAL, GOLD_BUNDLE_EDITORIAL, ITEM_EDITORIAL } from './bundleEditorial.js';
-import { SVE_ITEM_EDITORIAL } from './bundleEditorialSve.js';
+import { SVE_ITEM_EDITORIAL, SVE_EXTRA_EDITORIAL, SVE_GOLD_EDITORIAL } from './bundleEditorialSve.js';
 import { SVE_ITEM_PREFIX, loadSveContext, parseJsonc, resolveSveI18n } from './sveParser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -264,7 +264,14 @@ export function buildBundles({
   return { docs, problems };
 }
 
-export function buildSveBundles(vanillaBundles, sveCtx, editorialSve = SVE_ITEM_EDITORIAL, vanillaLookups = null) {
+export function buildSveBundles(
+  vanillaBundles,
+  sveCtx,
+  editorialSve = SVE_ITEM_EDITORIAL,
+  vanillaLookups = null,
+  extraEditorial = SVE_EXTRA_EDITORIAL,
+  goldEditorial = SVE_GOLD_EDITORIAL
+) {
   const problems = [];
   const lookups = vanillaLookups ?? {
     objectsJson: readJsonSync('Objects.json'),
@@ -373,19 +380,32 @@ export function buildSveBundles(vanillaBundles, sveCtx, editorialSve = SVE_ITEM_
         else if (sveCropSeasons.has(cleanId)) seasons = sveCropSeasons.get(cleanId);
         else if (vanillaCropSeasons.has(cleanId)) seasons = vanillaCropSeasons.get(cleanId);
 
-        let editorial = null;
-        if (cleanId.startsWith(SVE_ITEM_PREFIX)) {
-          editorial = editorialSve[cleanId] ?? null;
-          if (!editorial) {
-            problems.push(`bundleEditorialSve.js: falta editorial para ${cleanId} (${edition} ${vBundle.key})`);
-          }
-        } else {
-          const posMatch = vBundle.items[items.length];
-          if (posMatch && posMatch.itemId === cleanId) {
-            editorial = posMatch;
+        let editorial =
+          extraEditorial[`${edition}:${bundleId}:${cleanId}`] ??
+          extraEditorial[`${bundleId}:${cleanId}`] ??
+          null;
+        if (!editorial) {
+          if (cleanId.startsWith(SVE_ITEM_PREFIX)) {
+            editorial = editorialSve[cleanId] ?? null;
           } else {
-            editorial = vBundle.items.find((it) => it.itemId === cleanId) ?? null;
+            const posMatch = vBundle.items[items.length];
+            if (posMatch && posMatch.itemId === cleanId) {
+              editorial = posMatch;
+            } else {
+              editorial = vBundle.items.find((it) => it.itemId === cleanId) ?? null;
+            }
           }
+        }
+        if (
+          !editorial ||
+          !editorial.note ||
+          !editorial.noteEn ||
+          !Array.isArray(editorial.deps) ||
+          editorial.deps.length === 0 ||
+          !Array.isArray(editorial.depsEn) ||
+          editorial.depsEn.length === 0
+        ) {
+          problems.push(`bundleEditorialSve.js: falta editorial ES/EN para ${cleanId} (${edition} ${vBundle.key})`);
         }
 
         items.push({
@@ -403,6 +423,23 @@ export function buildSveBundles(vanillaBundles, sveCtx, editorialSve = SVE_ITEM_
 
       const minRequired = fields[4] ? Number(fields[4]) : null;
       const inheritGoldEditorial = goldCost !== null && goldCost === vBundle.goldCost;
+      const resolvedGoldEd =
+        goldCost === null
+          ? null
+          : goldEditorial[`${edition}:${bundleId}`] ??
+            (inheritGoldEditorial ? vBundle : null);
+      if (
+        goldCost !== null &&
+        (!resolvedGoldEd ||
+          !resolvedGoldEd.note ||
+          !resolvedGoldEd.noteEn ||
+          !Array.isArray(resolvedGoldEd.deps) ||
+          resolvedGoldEd.deps.length === 0 ||
+          !Array.isArray(resolvedGoldEd.depsEn) ||
+          resolvedGoldEd.depsEn.length === 0)
+      ) {
+        problems.push(`bundleEditorialSve.js: falta editorial ES/EN para lote de oro ${edition} ${vBundle.key} (${goldCost}g)`);
+      }
 
       docs.push({
         bundleId,
@@ -415,10 +452,10 @@ export function buildSveBundles(vanillaBundles, sveCtx, editorialSve = SVE_ITEM_
         reward,
         minRequired,
         goldCost,
-        note: inheritGoldEditorial ? vBundle.note ?? null : null,
-        deps: inheritGoldEditorial && vBundle.deps ? [...vBundle.deps] : [],
-        noteEn: inheritGoldEditorial ? vBundle.noteEn ?? null : null,
-        depsEn: inheritGoldEditorial && vBundle.depsEn ? [...vBundle.depsEn] : [],
+        note: resolvedGoldEd?.note ?? null,
+        deps: resolvedGoldEd?.deps ? [...resolvedGoldEd.deps] : [],
+        noteEn: resolvedGoldEd?.noteEn ?? null,
+        depsEn: resolvedGoldEd?.depsEn ? [...resolvedGoldEd.depsEn] : [],
         items,
       });
     }

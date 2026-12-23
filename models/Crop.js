@@ -10,8 +10,7 @@ const localizedName = {
 
 const cropSchema = new mongoose.Schema(
   {
-    // clave de Crops.json: casi todas son numeros ("472"), salvo CarrotSeeds,
-    // SummerSquashSeeds, BroccoliSeeds y PowdermelonSeeds
+    // clave de Crops.json: numeros vanilla ("472"), nombres 1.6 (CarrotSeeds...) o IDs SVE con prefijo FlashShifter.StardewValleyExpandedCP_
     seedId: { type: String, required: true, unique: true, trim: true },
     source: { type: String, enum: SOURCES, default: 'vanilla' },
     seedName: localizedName,
