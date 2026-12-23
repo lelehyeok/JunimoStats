@@ -82,7 +82,10 @@
               <img class="junimo-sprite" src="assets/img/Junimo.gif" alt="Junimo" data-i18n-alt="hud.junimoAlt" width="48" height="48">
             </div>
             <div class="farm-title-block">
-              <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
+              <div class="farm-title-row">
+                <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
+                <span class="sve-edition-badge" id="sve-edition-badge" hidden>SVE</span>
+              </div>
               <span class="save-status" id="save-file-name" data-i18n="hud.noSaveLoaded">Sin partida cargada</span>
               <span class="save-error" id="save-file-error" role="alert" hidden></span>
               <div class="save-actions">
@@ -92,6 +95,10 @@
                 <button type="button" class="save-help-trigger save-clear-trigger" id="clear-save-btn" hidden data-i18n="hud.clearSaveBtn">
                   Quitar partida
                 </button>
+                <select id="edition-select" class="edition-inline-select" aria-label="Edición" data-i18n-aria="hud.editionLabel">
+                  <option value="vanilla" selected data-i18n="hud.editionVanilla">Vanilla</option>
+                  <option value="sve" data-i18n="hud.editionSve">SVE</option>
+                </select>
               </div>
 
               <dialog class="save-help-modal" id="save-help-modal" aria-labelledby="save-help-title">
@@ -205,14 +212,6 @@
               <select id="weather-select">
                 <option value="sunny" selected data-i18n="hud.weatherSunny">Soleado</option>
                 <option value="rainy" data-i18n="hud.weatherRainy">Lluvia</option>
-              </select>
-            </div>
-
-            <div class="stat-line">
-              <label for="edition-select" data-i18n="hud.editionLabel">Edición:</label>
-              <select id="edition-select">
-                <option value="vanilla" selected data-i18n="hud.editionVanilla">Vanilla</option>
-                <option value="sve" data-i18n="hud.editionSve">SVE</option>
               </select>
             </div>
 

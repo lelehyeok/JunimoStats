@@ -292,6 +292,35 @@ select:focus-visible,
   min-width: 0;
 }
 
+.farm-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  margin-bottom: 0.2rem;
+}
+
+.farm-title-row .farm-name {
+  margin-bottom: 0;
+}
+
+.sve-edition-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.4rem;
+  background: var(--accent-text);
+  color: #fff9ea;
+  border: 2px solid var(--wood-dark);
+  font-family: var(--font-pixel);
+  font-size: 0.95rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.sve-edition-badge[hidden] {
+  display: none;
+}
+
 .farm-name,
 .save-status {
   max-width: 100%;
@@ -1799,6 +1828,22 @@ select option:checked {
 }
 
 .save-clear-trigger[hidden] {
+  display: none;
+}
+
+.edition-inline-select {
+  background: var(--slot-bg);
+  border: 2px solid var(--wood-dark);
+  color: var(--text-main);
+  font-family: var(--font-pixel);
+  font-size: 1.05rem;
+  height: 26px;
+  min-block-size: 0;
+  line-height: 1;
+  padding: 0 0.35rem;
+}
+
+.edition-inline-select[hidden] {
   display: none;
 }
 
