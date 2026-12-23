@@ -54,19 +54,28 @@
         </button>
       </div>
 
-      <label class="lang-switcher" for="lang-select">
-        <svg class="lang-switcher-icon" viewBox="0 0 16 16" fill="none" stroke="#5b2b10" stroke-width="1.35" aria-hidden="true">
-          <circle cx="8" cy="8" r="6.25"/>
-          <ellipse cx="8" cy="8" rx="3" ry="6.25"/>
-          <line x1="1.75" y1="8" x2="14.25" y2="8"/>
-          <line x1="2.7" y1="4.75" x2="13.3" y2="4.75"/>
-          <line x1="2.7" y1="11.25" x2="13.3" y2="11.25"/>
-        </svg>
-        <select id="lang-select" aria-label="Idioma" data-i18n-aria="lang.ariaLabel">
-          <option value="es">Español</option>
-          <option value="en">English</option>
-        </select>
-      </label>
+      <div class="top-bar-controls">
+        <label class="lang-switcher" for="edition-select">
+          <select id="edition-select" aria-label="Edición" data-i18n-aria="hud.editionLabel">
+            <option value="vanilla" selected data-i18n="hud.editionVanilla">Vanilla</option>
+            <option value="sve" data-i18n="hud.editionSve">SVE</option>
+          </select>
+        </label>
+
+        <label class="lang-switcher" for="lang-select">
+          <svg class="lang-switcher-icon" viewBox="0 0 16 16" fill="none" stroke="#5b2b10" stroke-width="1.35" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.25"/>
+            <ellipse cx="8" cy="8" rx="3" ry="6.25"/>
+            <line x1="1.75" y1="8" x2="14.25" y2="8"/>
+            <line x1="2.7" y1="4.75" x2="13.3" y2="4.75"/>
+            <line x1="2.7" y1="11.25" x2="13.3" y2="11.25"/>
+          </svg>
+          <select id="lang-select" aria-label="Idioma" data-i18n-aria="lang.ariaLabel">
+            <option value="es">Español</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      </div>
     </header>
 
     <!-- TABLERO PRINCIPAL DE MADERA -->
@@ -82,10 +91,7 @@
               <img class="junimo-sprite" src="assets/img/Junimo.gif" alt="Junimo" data-i18n-alt="hud.junimoAlt" width="48" height="48">
             </div>
             <div class="farm-title-block">
-              <div class="farm-title-row">
-                <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
-                <span class="sve-edition-badge" id="sve-edition-badge" hidden>SVE</span>
-              </div>
+              <h1 class="farm-name" id="farm-display-name">JunimoStats</h1>
               <span class="save-status" id="save-file-name" data-i18n="hud.noSaveLoaded">Sin partida cargada</span>
               <span class="save-error" id="save-file-error" role="alert" hidden></span>
               <div class="save-actions">
@@ -95,10 +101,6 @@
                 <button type="button" class="save-help-trigger save-clear-trigger" id="clear-save-btn" hidden data-i18n="hud.clearSaveBtn">
                   Quitar partida
                 </button>
-                <select id="edition-select" class="edition-inline-select" aria-label="Edición" data-i18n-aria="hud.editionLabel">
-                  <option value="vanilla" selected data-i18n="hud.editionVanilla">Vanilla</option>
-                  <option value="sve" data-i18n="hud.editionSve">SVE</option>
-                </select>
               </div>
 
               <dialog class="save-help-modal" id="save-help-modal" aria-labelledby="save-help-title">

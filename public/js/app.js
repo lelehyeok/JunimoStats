@@ -1,5 +1,4 @@
 const editionSelect = document.getElementById('edition-select');
-const sveEditionBadge = document.getElementById('sve-edition-badge');
 
 function pruneInvalidSimulatedCrops() {
   if (!Array.isArray(cropsCatalog) || cropsCatalog.length === 0) return;
@@ -73,12 +72,6 @@ function setHudLocked(locked) {
   }
   if (clearSaveBtn) {
     clearSaveBtn.hidden = !isLocked;
-  }
-  if (editionSelect) {
-    editionSelect.hidden = isLocked;
-  }
-  if (sveEditionBadge) {
-    sveEditionBadge.hidden = !(isLocked && state.edition === 'sve');
   }
 
   if (isLocked) {

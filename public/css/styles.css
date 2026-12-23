@@ -159,6 +159,13 @@ select:focus-visible,
   align-items: flex-end;
 }
 
+.top-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
 .lang-switcher {
   display: inline-flex;
   align-items: center;
@@ -190,6 +197,11 @@ select:focus-visible,
   line-height: 1;
   padding: 0.05rem 0.15rem;
   cursor: pointer;
+}
+
+.lang-switcher select:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
 }
 
 .stardew-tab {
@@ -290,35 +302,6 @@ select:focus-visible,
 
 .farm-title-block {
   min-width: 0;
-}
-
-.farm-title-row {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-width: 0;
-  margin-bottom: 0.2rem;
-}
-
-.farm-title-row .farm-name {
-  margin-bottom: 0;
-}
-
-.sve-edition-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.1rem 0.4rem;
-  background: var(--accent-text);
-  color: #fff9ea;
-  border: 2px solid var(--wood-dark);
-  font-family: var(--font-pixel);
-  font-size: 0.95rem;
-  line-height: 1;
-  flex-shrink: 0;
-}
-
-.sve-edition-badge[hidden] {
-  display: none;
 }
 
 .farm-name,
@@ -1831,22 +1814,6 @@ select option:checked {
   display: none;
 }
 
-.edition-inline-select {
-  background: var(--slot-bg);
-  border: 2px solid var(--wood-dark);
-  color: var(--text-main);
-  font-family: var(--font-pixel);
-  font-size: 1.05rem;
-  height: 26px;
-  min-block-size: 0;
-  line-height: 1;
-  padding: 0 0.35rem;
-}
-
-.edition-inline-select[hidden] {
-  display: none;
-}
-
 .save-help-modal {
   margin: auto;
   width: min(92vw, 520px);
@@ -2170,6 +2137,10 @@ select option:checked {
   .stardew-tab {
     font-size: 1.2rem;
     padding: 0.45rem 0.75rem 0.6rem;
+  }
+
+  .top-bar-controls {
+    gap: 0.25rem;
   }
 
   .lang-switcher {
