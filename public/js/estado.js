@@ -38,6 +38,7 @@ const cropsApiCache = new Map();
 const villagersApiCache = new Map();
 const bundlesApiCache = new Map();
 let catalogLoadSeq = 0;
+let catalogLoadInFlight = 0;
 
 function normalizeCatalogEdition(edition) {
   return edition === 'sve' ? 'sve' : 'vanilla';
@@ -691,12 +692,18 @@ async function loadEditionCatalogs(edition = 'vanilla', bundleVariant = edition)
   const nextBundleEdition = normalizeBundleEdition(bundleVariant, nextEdition);
   catalogLoadSeq += 1;
   const seq = catalogLoadSeq;
+  catalogLoadInFlight += 1;
 
-  const [cropsRes, villagersRes, bundlesRes] = await Promise.allSettled([
-    loadCrops(nextEdition, seq),
-    loadVillagers(nextEdition, seq),
-    loadBundles(nextBundleEdition, seq)
-  ]);
+  let cropsRes, villagersRes, bundlesRes;
+  try {
+    [cropsRes, villagersRes, bundlesRes] = await Promise.allSettled([
+      loadCrops(nextEdition, seq),
+      loadVillagers(nextEdition, seq),
+      loadBundles(nextBundleEdition, seq)
+    ]);
+  } finally {
+    catalogLoadInFlight = Math.max(0, catalogLoadInFlight - 1);
+  }
 
   if (seq !== catalogLoadSeq) {
     return { stale: true };

@@ -48,7 +48,7 @@ function setHudLocked(locked) {
 
   [budgetInput, dayInput, seasonSelect, weatherSelect, editionSelect].forEach((el) => {
     if (!el) return;
-    el.disabled = isLocked;
+    el.disabled = isLocked || (el === editionSelect && Boolean(farmLoadInFlight));
     el.title = lockHint;
   });
 
@@ -183,6 +183,7 @@ saveFileInput.addEventListener('change', (e) => {
       const { xml, root, playerNode, farmNode, seasonNode, dayNode } = parsed;
       const moneyNode = getXmlDirectChild(playerNode, 'money');
 
+      abortInFlightPut();
       clearTimeout(farmSyncTimer);
       farmSyncTimer = null;
       farmSaveInFlight = false;

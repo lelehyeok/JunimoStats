@@ -223,12 +223,49 @@ function buildFarmPayload() {
   return payload;
 }
 
+// patch ligero para PUT incremental y pagehide: omite availableItems y friendship (solo cambian al importar XML)
+// para no rebasar los 64 KB de keepalive en partidas SVE grandes
+function buildMutableFarmPatch() {
+  const full = buildFarmPayload();
+  const patch = {
+    farmName: full.farmName,
+    season: full.season,
+    day: full.day,
+    year: full.year,
+    weather: full.weather,
+    money: full.money,
+    professions: full.professions,
+    skillLevels: full.skillLevels,
+    edition: full.edition,
+    bundleVariant: full.bundleVariant,
+    hasFriendshipBook: full.hasFriendshipBook,
+    simulations: full.simulations
+  };
+  if (Array.isArray(full.communityCenter?.bundles)) {
+    patch.communityCenter = { bundles: full.communityCenter.bundles };
+  }
+  if (Object.hasOwn(full, 'chestItems')) {
+    patch.chestItems = full.chestItems;
+  }
+  return patch;
+}
+
+let inFlightPutAbortController = null;
+let farmLoadInFlight = false;
+
+function abortInFlightPut() {
+  if (!inFlightPutAbortController) return;
+  inFlightPutAbortController.abort();
+  inFlightPutAbortController = null;
+}
+
 // si el gameId ya tiene token en localStorage hace PUT (re-importación); si no, POST
 async function saveCurrentFarmToApi({ isImport = false } = {}) {
   if (!isImport && farmSaveInFlight) {
     farmSyncPending = true;
     return;
   }
+  if (isImport) abortInFlightPut();
 
   const sessionAtStart = farmSessionVersion;
   farmSaveRequestSeq += 1;
@@ -238,20 +275,27 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
   clearTimeout(farmSyncTimer);
   farmSyncTimer = null;
 
-  const payload = buildFarmPayload();
+  const fullPayload = isImport ? buildFarmPayload() : null;
+  const putPayload = isImport ? fullPayload : buildMutableFarmPatch();
   const storage = readFarmStorage();
   let token = isImport
-    ? (payload.gameId ? storage.byGameId[payload.gameId] || null : null)
+    ? (fullPayload.gameId ? storage.byGameId[fullPayload.gameId] || null : null)
     : state.farmToken;
+
+  const controller = !isImport && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if (controller) inFlightPutAbortController = controller;
 
   try {
     let response = null;
     if (token) {
-      response = await fetch(`/api/farms/${encodeURIComponent(token)}`, {
+      const putOpts = {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+        body: JSON.stringify(putPayload)
+      };
+      if (controller) putOpts.signal = controller.signal;
+      response = await fetch(`/api/farms/${encodeURIComponent(token)}`, putOpts);
+      if (sessionAtStart !== farmSessionVersion || requestSeq !== farmSaveRequestSeq) return;
       // si borraron la granja en Atlas (404), crea una nueva con POST
       if (response.status === 404) {
         token = null;
@@ -260,10 +304,11 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
     }
 
     if (!response) {
+      const postPayload = fullPayload || buildFarmPayload();
       response = await fetch('/api/farms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(postPayload)
       });
     }
 
@@ -276,7 +321,7 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
     if (saved.gameId) storage.byGameId[saved.gameId] = saved.accessToken;
     writeFarmStorage(storage);
 
-    const savedName = saved.farmName || payload.farmName;
+    const savedName = saved.farmName || putPayload.farmName;
     if (farmStatusState.hasCustomFarmTitle && saved.farmName) {
       farmStatusState.farmTitleName = saved.farmName;
     }
@@ -287,15 +332,19 @@ async function saveCurrentFarmToApi({ isImport = false } = {}) {
       );
     }
   } catch (error) {
+    if (error?.name === 'AbortError') return;
     console.error('No se pudo guardar la granja en la nube:', error);
     const canRetryPending = farmSyncPending && Boolean(state.farmToken);
     if (sessionAtStart === farmSessionVersion && requestSeq === farmSaveRequestSeq && !canRetryPending) {
       setFarmStatus(
         isImport ? 'hud.cloudLocalOnly' : 'hud.cloudSaveError',
-        { name: payload.farmName, useDefaultFarmName: isDefaultFarmName(payload.farmName) }
+        { name: putPayload.farmName, useDefaultFarmName: isDefaultFarmName(putPayload.farmName) }
       );
     }
   } finally {
+    if (controller && inFlightPutAbortController === controller) {
+      inFlightPutAbortController = null;
+    }
     if (sessionAtStart === farmSessionVersion && requestSeq === farmSaveRequestSeq) {
       farmSaveInFlight = false;
       const shouldRetry = farmSyncPending && Boolean(state.farmToken);
@@ -341,6 +390,8 @@ function flushPendingFarmSync({ forceOnPending = false } = {}) {
   if (!hasTimer && !hasPending) return;
   if (farmSaveInFlight && !(forceOnPending && hasPending)) return;
 
+  if (forceOnPending) abortInFlightPut();
+
   const sessionAtStart = farmSessionVersion;
   farmSaveRequestSeq += 1;
   const requestSeq = farmSaveRequestSeq;
@@ -349,7 +400,7 @@ function flushPendingFarmSync({ forceOnPending = false } = {}) {
   farmSyncPending = false;
   farmSaveInFlight = true;
 
-  const payload = buildFarmPayload();
+  const payload = buildMutableFarmPatch();
   const body = JSON.stringify(payload);
   const opts = {
     method: 'PUT',
@@ -431,6 +482,8 @@ function handleEditionCatalogLoadFailures(res) {
 }
 
 function applySavedFarm(farm) {
+  // invalida cualquier loadEditionCatalogs de modo libre en vuelo para que no pise la granja
+  catalogLoadSeq += 1;
   clearSeasonalFeedback();
   clearDependencyViewer();
   state.edition = farm.edition === 'sve' ? 'sve' : 'vanilla';
@@ -593,6 +646,9 @@ async function loadSavedFarm() {
   const storage = readFarmStorage();
   const token = storage.currentToken;
   if (!token) return;
+  const editionSelectEl = document.getElementById('edition-select');
+  farmLoadInFlight = true;
+  if (editionSelectEl) editionSelectEl.disabled = true;
   try {
     const response = await fetch(`/api/farms/${encodeURIComponent(token)}`);
     if (sessionAtStart !== farmSessionVersion || state.saveLoaded) return;
@@ -612,7 +668,14 @@ async function loadSavedFarm() {
     const savedBundleEdition = ['vanilla', 'sve', 'sve-hard'].includes(farm.bundleVariant)
       ? farm.bundleVariant
       : savedEdition;
-    if (savedEdition !== state.edition || savedBundleEdition !== state.bundleVariant) {
+    const needsCatalogReload =
+      savedEdition !== state.edition ||
+      savedBundleEdition !== state.bundleVariant ||
+      catalogLoadInFlight > 0 ||
+      cropsCatalog.length === 0 ||
+      villagers.length === 0 ||
+      bundlesCatalog.length === 0;
+    if (needsCatalogReload) {
       const res = await loadEditionCatalogs(savedEdition, savedBundleEdition);
       if (res?.stale || sessionAtStart !== farmSessionVersion || state.saveLoaded) return;
       handleEditionCatalogLoadFailures(res);
@@ -620,6 +683,9 @@ async function loadSavedFarm() {
     applySavedFarm(farm);
   } catch (error) {
     console.error('No se pudo recuperar la granja guardada:', error);
+  } finally {
+    farmLoadInFlight = false;
+    if (editionSelectEl && !state.saveLoaded) editionSelectEl.disabled = false;
   }
 }
 
@@ -643,6 +709,7 @@ async function deleteSavedFarm() {
 }
 
 async function resetToFreeMode() {
+  abortInFlightPut();
   clearTimeout(farmSyncTimer);
   farmSyncTimer = null;
   farmSaveInFlight = false;

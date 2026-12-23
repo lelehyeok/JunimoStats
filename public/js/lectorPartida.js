@@ -27,6 +27,10 @@ const SVE_LOCATION_NAMES_SET = new Set([
   'Custom_FableReef', 'Custom_SpriteSpring'
 ]);
 
+function stripQualifiedItemPrefix(itemId) {
+  return String(itemId ?? '').trim().replace(/^\((?:O|BC|R)\)/, '').trim();
+}
+
 function parseCommunityCenterSave(xml) {
   const root = xml && xml.documentElement;
   if (!root) return null;
@@ -88,7 +92,7 @@ function parseCommunityCenterSave(xml) {
       const ingredients = [];
       for (let i = 0; i + 2 < tokens.length; i += 3) {
         ingredients.push({
-          itemId: tokens[i],
+          itemId: stripQualifiedItemPrefix(tokens[i]),
           quantity: Number(tokens[i + 1]),
           minQuality: Number(tokens[i + 2])
         });
@@ -201,6 +205,25 @@ function applyCommunityCenterFromSave() {
     item.lockedFromSave = false;
   });
   if (!state.communityCenter) return;
+
+  const hasXmlFlags = state.communityCenter.flagsByBundleId &&
+    Object.keys(state.communityCenter.flagsByBundleId).length > 0;
+  if (!hasXmlFlags && Array.isArray(state.communityCenter.savedBundles)) {
+    const bundleById = new Map(state.communityCenter.savedBundles.map((b) => [b.bundleId, b]));
+    const indexByBundle = new Map();
+    allRows.forEach((row) => {
+      const idx = indexByBundle.get(row.bundleId) || 0;
+      indexByBundle.set(row.bundleId, idx + 1);
+      const savedBundle = bundleById.get(row.bundleId);
+      const doneFlags = savedBundle?.itemsDone;
+      const lockedFlags = savedBundle?.itemsLocked;
+      row.done = Array.isArray(doneFlags) ? Boolean(doneFlags[idx]) : false;
+      row.lockedFromSave = Array.isArray(lockedFlags) && lockedFlags.length > 0
+        ? Boolean(lockedFlags[idx])
+        : row.done;
+    });
+    return;
+  }
 
   state.communityCenter.modsDetected = detectModdedBundles(state.communityCenter);
 

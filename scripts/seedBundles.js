@@ -68,7 +68,12 @@ function loadSveMachinesAsBigCraftables(cpDir) {
 }
 
 export async function ensureBundleCompoundIndex(collection) {
-  const indexes = await collection.indexes();
+  let indexes = [];
+  try {
+    indexes = await collection.indexes();
+  } catch (err) {
+    if (err?.code !== 26 && err?.codeName !== 'NamespaceNotFound') throw err;
+  }
   const legacyUnique = indexes.find(
     (idx) =>
       idx.unique === true &&
@@ -427,8 +432,13 @@ export function buildSveBundles(vanillaBundles, sveCtx, editorialSve = SVE_ITEM_
 }
 
 async function main() {
-  const dryRun = process.argv.includes('--dry-run');
-  const sveMode = process.argv.includes('--sve');
+  const cliArgs = process.argv.slice(2);
+  const unknownFlags = cliArgs.filter((arg) => arg !== '--dry-run' && arg !== '--sve');
+  if (unknownFlags.length > 0) {
+    throw new Error(`Bandera no reconocida: ${unknownFlags.join(', ')}. Opciones válidas: --dry-run, --sve`);
+  }
+  const dryRun = cliArgs.includes('--dry-run');
+  const sveMode = cliArgs.includes('--sve');
 
   const [
     bundlesJson,
@@ -521,8 +531,8 @@ async function main() {
 
     await mongoose.connect(uri, { dbName: 'junimostats' });
     try {
-      await ensureBundleCompoundIndex(Bundle.collection);
       await Bundle.updateMany({ edition: { $exists: false } }, { $set: { edition: 'vanilla' } });
+      await ensureBundleCompoundIndex(Bundle.collection);
       // actualizacion atomica por lote para evitar dejar la coleccion vacia en produccion
       const bulkResult = await Bundle.bulkWrite(ops, { ordered: false });
       const delNormal = await Bundle.deleteMany({ edition: 'sve', bundleId: { $nin: validSveIds } });
@@ -595,8 +605,9 @@ async function main() {
 
   await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
-    // etiqueta docs heredados antes de replaceOne para evitar colision si aun existe bundleId_1
+    // etiqueta docs heredados y asegura indice compuesto { edition, bundleId } antes de replaceOne
     await Bundle.updateMany({ edition: { $exists: false } }, { $set: { edition: 'vanilla' } });
+    await ensureBundleCompoundIndex(Bundle.collection);
     // actualizacion atomica por lote para evitar dejar la coleccion vacia en produccion
     const bulkResult = await Bundle.bulkWrite(ops, { ordered: false });
     const deleteResult = await Bundle.deleteMany({ edition: 'vanilla', bundleId: { $nin: validIds } });

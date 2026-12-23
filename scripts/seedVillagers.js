@@ -305,8 +305,13 @@ export function buildSveVanillaOverrides(sveCtx, vanillaData, npcDocs) {
 }
 
 async function main() {
-  const dryRun = process.argv.includes('--dry-run');
-  const sveMode = process.argv.includes('--sve');
+  const cliArgs = process.argv.slice(2);
+  const unknownFlags = cliArgs.filter((arg) => arg !== '--dry-run' && arg !== '--sve');
+  if (unknownFlags.length > 0) {
+    throw new Error(`Bandera no reconocida: ${unknownFlags.join(', ')}. Opciones válidas: --dry-run, --sve`);
+  }
+  const dryRun = cliArgs.includes('--dry-run');
+  const sveMode = cliArgs.includes('--sve');
 
   const [characters, tastes, objects, objectsEs, namesEn, namesEs] = await Promise.all([
     readJson('Characters.json'),
