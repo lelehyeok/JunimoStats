@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { SEASONS } from './Crop.js';
 
+export const BUNDLE_EDITIONS = ['vanilla', 'sve', 'sve-hard'];
+
 export const ROOMS = [
   'Pantry',
   'Crafts Room',
@@ -47,7 +49,8 @@ const bundleItemSchema = new mongoose.Schema(
 const bundleSchema = new mongoose.Schema(
   {
     // numero tras "/" en Bundles.json, misma clave que usa el XML
-    bundleId: { type: Number, required: true, unique: true },
+    bundleId: { type: Number, required: true },
+    edition: { type: String, enum: BUNDLE_EDITIONS, default: 'vanilla' },
     key: { type: String, required: true, trim: true },
     room: { type: String, enum: ROOMS, required: true },
     roomName: localizedName,
@@ -67,6 +70,7 @@ const bundleSchema = new mongoose.Schema(
   { collection: 'bundles', timestamps: true, versionKey: false }
 );
 
+bundleSchema.index({ edition: 1, bundleId: 1 }, { unique: true });
 bundleSchema.index({ room: 1 });
 
 export default mongoose.model('Bundle', bundleSchema);

@@ -201,6 +201,10 @@ function buildFarmPayload() {
     communityCenter,
     availableItems: Array.isArray(state.availableItems) ? state.availableItems : [],
     modsDetected: Boolean(state.communityCenter?.modsDetected),
+    edition: state.edition === 'sve' ? 'sve' : 'vanilla',
+    bundleVariant: ['vanilla', 'sve', 'sve-hard', 'custom'].includes(state.bundleVariant)
+      ? state.bundleVariant
+      : (state.edition === 'sve' ? 'sve' : 'vanilla'),
     hasFriendshipBook: Boolean(state.hasFriendshipBook),
     simulations: {
       processType: state.processType,
@@ -415,9 +419,26 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   });
 }
 
+function handleEditionCatalogLoadFailures(res) {
+  if (res?.cropsRes?.status === 'rejected') {
+    cropsLoadFailed = true;
+    console.error('No se pudieron cargar los cultivos:', res.cropsRes.reason);
+  }
+  if (res?.villagersRes?.status === 'rejected') {
+    villagersLoadFailed = true;
+    console.error('No se pudieron cargar los aldeanos:', res.villagersRes.reason);
+  }
+}
+
 function applySavedFarm(farm) {
   clearSeasonalFeedback();
   clearDependencyViewer();
+  state.edition = farm.edition === 'sve' ? 'sve' : 'vanilla';
+  state.bundleVariant = ['vanilla', 'sve', 'sve-hard', 'custom'].includes(farm.bundleVariant)
+    ? farm.bundleVariant
+    : state.edition;
+  const editionSelectEl = document.getElementById('edition-select');
+  if (editionSelectEl) editionSelectEl.value = state.edition;
   state.farmToken = farm.accessToken;
   state.farmMeta = {
     gameId: farm.gameId || null,
@@ -587,6 +608,15 @@ async function loadSavedFarm() {
     if (!response.ok) return;
     const farm = await response.json();
     if (sessionAtStart !== farmSessionVersion || state.saveLoaded) return;
+    const savedEdition = farm.edition === 'sve' ? 'sve' : 'vanilla';
+    const savedBundleEdition = ['vanilla', 'sve', 'sve-hard'].includes(farm.bundleVariant)
+      ? farm.bundleVariant
+      : savedEdition;
+    if (savedEdition !== state.edition || savedBundleEdition !== state.bundleVariant) {
+      const res = await loadEditionCatalogs(savedEdition, savedBundleEdition);
+      if (res?.stale || sessionAtStart !== farmSessionVersion || state.saveLoaded) return;
+      handleEditionCatalogLoadFailures(res);
+    }
     applySavedFarm(farm);
   } catch (error) {
     console.error('No se pudo recuperar la granja guardada:', error);
@@ -641,6 +671,22 @@ async function resetToFreeMode() {
 
   if (sessionAtStart !== farmSessionVersion) return;
 
+  // también revisa las filas cargadas por si una importación SVE previa falló a medias
+  const needsVanillaReload =
+    state.edition !== 'vanilla' ||
+    state.bundleVariant !== 'vanilla' ||
+    cropsCatalog.some((c) => c.source === 'sve') ||
+    villagers.some((v) => v.source === 'sve');
+  if (needsVanillaReload) {
+    const reloadRes = await loadEditionCatalogs('vanilla', 'vanilla');
+    if (reloadRes?.stale || sessionAtStart !== farmSessionVersion) return;
+    handleEditionCatalogLoadFailures(reloadRes);
+  }
+
+  state.edition = 'vanilla';
+  state.bundleVariant = 'vanilla';
+  const editionSelectEl = document.getElementById('edition-select');
+  if (editionSelectEl) editionSelectEl.value = 'vanilla';
   state.season = 'spring';
   state.day = 1;
   state.weather = 'sunny';
@@ -688,6 +734,7 @@ async function resetToFreeMode() {
   if (bookCheckbox) bookCheckbox.checked = false;
   const ccBundleSelectEl = document.getElementById('cc-bundle-select');
   if (ccBundleSelectEl) ccBundleSelectEl.value = 'all';
+  if (saveFileInput) saveFileInput.value = '';
 
   setHudLocked(false);
   if (calcCurrentHeartsInput) calcCurrentHeartsInput.value = '3';

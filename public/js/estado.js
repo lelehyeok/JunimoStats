@@ -34,6 +34,33 @@ function toLocalizedNameObj(nameField, fallback = '') {
 
 let cropsCatalog = [];
 let cropsLoadFailed = false;
+const cropsApiCache = new Map();
+const villagersApiCache = new Map();
+const bundlesApiCache = new Map();
+let catalogLoadSeq = 0;
+
+function normalizeCatalogEdition(edition) {
+  return edition === 'sve' ? 'sve' : 'vanilla';
+}
+
+function normalizeBundleEdition(bundleEdition, fallbackEdition = 'vanilla') {
+  if (bundleEdition === 'vanilla' || bundleEdition === 'sve' || bundleEdition === 'sve-hard') {
+    return bundleEdition;
+  }
+  return normalizeCatalogEdition(fallbackEdition);
+}
+
+function hasValidBirthday(villager) {
+  return Boolean(
+    villager &&
+    villager.birthday &&
+    typeof villager.birthday.season === 'string' &&
+    villager.birthday.day !== null &&
+    villager.birthday.day !== '' &&
+    Number.isFinite(Number(villager.birthday.day)) &&
+    Object.hasOwn(SEASON_NAMES, villager.birthday.season)
+  );
+}
 
 // en assets/img 39 cultivos llevan prefijo "36px-" y solo estos 4 no
 const CROP_ICON_FILES_NO_PREFIX = new Set(['Cactus_Fruit', 'Corn', 'Grape', 'Radish']);
@@ -41,13 +68,15 @@ const CROP_ICON_FILES_NO_PREFIX = new Set(['Cactus_Fruit', 'Corn', 'Grape', 'Rad
 function getCropIconUrl(crop) {
   if (!crop || !crop.nameEn) return '';
   const slug = crop.nameEn.trim().replace(/\s+/g, '_');
+  if (crop.source === 'sve') return `assets/img/sve/${slug}.png`;
   const file = CROP_ICON_FILES_NO_PREFIX.has(slug) ? `${slug}.png` : `36px-${slug}.png`;
   return `assets/img/${file}`;
 }
 
 function getVillagerIconUrl(villager) {
   if (!villager || !villager.key) return '';
-  return `assets/img/${villager.key}_Icon.png`;
+  const prefix = villager.source === 'sve' ? 'assets/img/sve' : 'assets/img';
+  return `${prefix}/${villager.key}_Icon.png`;
 }
 
 function getCropName(crop) {
@@ -61,6 +90,7 @@ function adaptCrop(apiCrop) {
   return {
     id: apiCrop.seedId,
     harvestItemId: apiCrop.harvestItemId,
+    source: apiCrop.source || 'vanilla',
     nameLocalized,
     name: pickLocalized(nameLocalized, apiCrop.name?.en || ''),
     nameEn: nameLocalized.en || '',
@@ -74,16 +104,26 @@ function adaptCrop(apiCrop) {
   };
 }
 
-async function loadCrops() {
-  const response = await fetch('/api/crops');
-  if (!response.ok) throw new Error(`La API respondió ${response.status}`);
-  const apiCrops = await response.json();
-  // descarta los 13 cultivos con seedPrice null (trueque o sin tienda)
+async function loadCrops(edition = state.edition, seq = null) {
+  const key = normalizeCatalogEdition(edition);
+  let apiCrops;
+  if (cropsApiCache.has(key)) {
+    apiCrops = cropsApiCache.get(key);
+  } else {
+    const url = key === 'sve' ? '/api/crops?edition=sve' : '/api/crops';
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+    apiCrops = await response.json();
+    cropsApiCache.set(key, apiCrops);
+  }
+  if (seq !== null && seq !== catalogLoadSeq) return false;
+  // descarta los cultivos con seedPrice null (trueque o sin tienda)
   cropsCatalog = apiCrops
     .filter((c) => c.seedPrice !== null)
     .map(adaptCrop)
     .sort((a, b) => a.name.localeCompare(b.name, getLang()));
   cropsLoadFailed = false;
+  return true;
 }
 
 function getSeasonCrops(season) {
@@ -93,13 +133,22 @@ function getSeasonCrops(season) {
 let villagers = [];
 let villagersLoadFailed = false;
 
-// 5 amores universales (74, 446, 797, 373, 279): fuera de la red para no conectar a todos con todos
-const UNIVERSAL_LOVE_IDS = new Set(['74', '446', '797', '373', '279']);
+// 5 amores universales vanilla + 6 de SVE: fuera de la red para no conectar a todos con todos
+const UNIVERSAL_LOVE_IDS = new Set([
+  '74', '446', '797', '373', '279',
+  'FlashShifter.StardewValleyExpandedCP_Gold_Slime_Egg',
+  'FlashShifter.StardewValleyExpandedCP_Mega_Purple_Mushroom',
+  'FlashShifter.StardewValleyExpandedCP_Magic_Lamp',
+  'FlashShifter.StardewValleyExpandedCP_Golden_Ocean_Flower',
+  'FlashShifter.StardewValleyExpandedCP_Golden_Goose_Egg',
+  'FlashShifter.StardewValleyExpandedCP_Prismatic_Pop'
+]);
 
 function adaptVillager(apiVillager) {
   const nameLocalized = toLocalizedNameObj(apiVillager.name, apiVillager.key || '');
   return {
     key: apiVillager.key,
+    source: apiVillager.source || 'vanilla',
     nameLocalized,
     name: pickLocalized(nameLocalized, apiVillager.key || ''),
     birthday: apiVillager.birthday,
@@ -116,16 +165,26 @@ function adaptVillager(apiVillager) {
   };
 }
 
-async function loadVillagers() {
-  const response = await fetch('/api/villagers');
-  if (!response.ok) throw new Error(`La API respondió ${response.status}`);
-  const apiVillagers = await response.json();
+async function loadVillagers(edition = state.edition, seq = null) {
+  const key = normalizeCatalogEdition(edition);
+  let apiVillagers;
+  if (villagersApiCache.has(key)) {
+    apiVillagers = villagersApiCache.get(key);
+  } else {
+    const url = key === 'sve' ? '/api/villagers?edition=sve' : '/api/villagers';
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+    apiVillagers = await response.json();
+    villagersApiCache.set(key, apiVillagers);
+  }
+  if (seq !== null && seq !== catalogLoadSeq) return false;
   villagers = apiVillagers
     .map(adaptVillager)
     .sort((a, b) => a.name.localeCompare(b.name, getLang()));
   villagersLoadFailed = false;
   populateGiftOptions();
   if (state.availableItems !== null) syncChestGiftTagsFromSave();
+  return true;
 }
 
 // sin partida muestra los 34; con partida solo AlwaysShown (4) y los de friendshipData
@@ -352,12 +411,13 @@ function populateVillagerSelect() {
       return;
     }
     select.innerHTML = visible.map((v) => {
-      const seasonLabel = getSeasonName(v.birthday.season);
-      const labelText = t('rel.villagerOptionBday', {
-        name: v.name,
-        season: seasonLabel,
-        day: v.birthday.day
-      });
+      const labelText = hasValidBirthday(v)
+        ? t('rel.villagerOptionBday', {
+            name: v.name,
+            season: getSeasonName(v.birthday.season),
+            day: v.birthday.day
+          })
+        : `${v.name} (${t('rel.noBirthday')})`;
       return `
       <option value="${escapeHtml(v.key)}" data-icon="${escapeHtml(getVillagerIconUrl(v))}">${escapeHtml(labelText)}</option>
     `;
@@ -591,22 +651,80 @@ function getAllCcRows() {
   return [...ccItems, ...missingBundleItems];
 }
 
+async function fetchBundlesRaw(bundleEdition = 'vanilla') {
+  const key = normalizeBundleEdition(bundleEdition, 'vanilla');
+  if (bundlesApiCache.has(key)) return bundlesApiCache.get(key);
+  const url = key === 'vanilla' ? '/api/bundles' : `/api/bundles?edition=${key}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+  const data = await response.json();
+  bundlesApiCache.set(key, data);
+  return data;
+}
+
 // captura el error aquí para marcar bundlesLoadFailed sin frenar el resto
-async function loadBundles() {
+async function loadBundles(bundleEdition = state.bundleVariant, seq = null) {
+  const key = normalizeBundleEdition(bundleEdition, state.edition);
   try {
-    const response = await fetch('/api/bundles');
-    if (!response.ok) throw new Error(`La API respondió ${response.status}`);
-    bundlesCatalog = await response.json();
+    const data = await fetchBundlesRaw(key);
+    if (seq !== null && seq !== catalogLoadSeq) return false;
+    bundlesCatalog = data;
     ccItems = adaptBundles(bundlesCatalog);
     missingBundleItems = adaptBundleList(
       bundlesCatalog.filter((bundle) => CC_EXCLUDED_ROOMS.includes(bundle.room))
     );
     if (state.communityCenter) applyCommunityCenterFromSave();
     bundlesLoadFailed = false;
+    return true;
   } catch (error) {
+    if (seq !== null && seq !== catalogLoadSeq) return false;
     console.error('No se pudieron cargar los lotes del Centro Cívico:', error);
     bundlesLoadFailed = true;
+    return false;
   }
+}
+
+async function loadEditionCatalogs(edition = 'vanilla', bundleVariant = edition) {
+  const prevEdition = state.edition;
+  const prevBundleVariant = state.bundleVariant;
+  const nextEdition = normalizeCatalogEdition(edition);
+  const nextBundleEdition = normalizeBundleEdition(bundleVariant, nextEdition);
+  catalogLoadSeq += 1;
+  const seq = catalogLoadSeq;
+
+  const [cropsRes, villagersRes, bundlesRes] = await Promise.allSettled([
+    loadCrops(nextEdition, seq),
+    loadVillagers(nextEdition, seq),
+    loadBundles(nextBundleEdition, seq)
+  ]);
+
+  if (seq !== catalogLoadSeq) {
+    return { stale: true };
+  }
+
+  if (cropsRes.status === 'rejected') {
+    cropsLoadFailed = true;
+    if (nextEdition !== prevEdition) cropsCatalog = [];
+  }
+  if (villagersRes.status === 'rejected') {
+    villagersLoadFailed = true;
+    if (nextEdition !== prevEdition) {
+      villagers = [];
+      populateGiftOptions();
+    }
+  }
+  if (bundlesRes.status === 'rejected' || bundlesRes.value === false) {
+    bundlesLoadFailed = true;
+    if (nextBundleEdition !== prevBundleVariant) {
+      bundlesCatalog = [];
+      ccItems = [];
+      missingBundleItems = [];
+    }
+  }
+
+  state.edition = nextEdition;
+  state.bundleVariant = bundleVariant === 'custom' ? 'custom' : nextBundleEdition;
+  return { stale: false, cropsRes, villagersRes, bundlesRes };
 }
 
 // IDs de player > professions en el XML: bloques de 6 por habilidad (0-29)
@@ -986,6 +1104,8 @@ function createEmptyActiveCrops() {
 }
 
 const state = {
+  edition: 'vanilla',
+  bundleVariant: 'vanilla',
   season: 'spring',
   day: 1,
   weather: 'sunny',

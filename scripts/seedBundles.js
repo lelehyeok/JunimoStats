@@ -1,10 +1,13 @@
 import 'dotenv/config';
-import fs from 'node:fs/promises';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
 import Bundle, { ROOMS } from '../models/Bundle.js';
 import { ROOM_EDITORIAL, GOLD_BUNDLE_EDITORIAL, ITEM_EDITORIAL } from './bundleEditorial.js';
+import { SVE_ITEM_EDITORIAL } from './bundleEditorialSve.js';
+import { SVE_ITEM_PREFIX, loadSveContext, parseJsonc, resolveSveI18n } from './sveParser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -22,13 +25,71 @@ const FORAGING_SEASON = {
 };
 
 async function readJson(fileName) {
-  const raw = await fs.readFile(path.join(DATA_DIR, fileName), 'utf8');
+  const raw = await fsp.readFile(path.join(DATA_DIR, fileName), 'utf8');
   return JSON.parse(raw.replace(/^\uFEFF/, '')); // por si el json trae BOM al inicio
+}
+
+function readJsonSync(fileName) {
+  const raw = fs.readFileSync(path.join(DATA_DIR, fileName), 'utf8');
+  return JSON.parse(raw.replace(/^\uFEFF/, ''));
 }
 
 function localizedName(obj, token, esStrings) {
   const key = token.exec(obj.DisplayName ?? '')?.[1];
   return { en: obj.Name, es: (key && esStrings[key]) || obj.Name };
+}
+
+function localizedSveName(obj, i18nEs, i18nEn) {
+  const resolved = resolveSveI18n(obj.DisplayName ?? obj.Name, i18nEs, i18nEn);
+  return {
+    en: resolved.en || obj.Name,
+    es: resolved.es || resolved.en || obj.Name,
+  };
+}
+
+function stripItemPrefix(id) {
+  return String(id ?? '').replace(/^\((?:O|BC|R)\)/, '').trim();
+}
+
+function loadSveMachinesAsBigCraftables(cpDir) {
+  if (!cpDir) return {};
+  const machinesPath = path.join(cpDir, 'code', 'Items', 'Machines.json');
+  if (!fs.existsSync(machinesPath)) return {};
+  const doc = parseJsonc(fs.readFileSync(machinesPath, 'utf8'));
+  const merged = {};
+  for (const ch of doc?.Changes || []) {
+    if (ch?.Action !== 'EditData') continue;
+    if (String(ch.Target || '').toLowerCase() !== 'data/bigcraftables') continue;
+    if (ch.Entries && typeof ch.Entries === 'object') {
+      Object.assign(merged, ch.Entries);
+    }
+  }
+  return merged;
+}
+
+export async function ensureBundleCompoundIndex(collection) {
+  const indexes = await collection.indexes();
+  const legacyUnique = indexes.find(
+    (idx) =>
+      idx.unique === true &&
+      idx.key &&
+      Object.keys(idx.key).length === 1 &&
+      idx.key.bundleId === 1
+  );
+  if (legacyUnique) {
+    await collection.dropIndex(legacyUnique.name);
+  }
+  const hasCompound = indexes.some(
+    (idx) =>
+      idx.unique === true &&
+      idx.key &&
+      Object.keys(idx.key).length === 2 &&
+      idx.key.edition === 1 &&
+      idx.key.bundleId === 1
+  );
+  if (!hasCompound) {
+    await collection.createIndex({ edition: 1, bundleId: 1 }, { unique: true });
+  }
 }
 
 // campo 6 de Fish.json trae estaciones; en las 10 filas "trap" el campo 6 es tamano maximo
@@ -167,6 +228,7 @@ export function buildBundles({
 
     docs.push({
       bundleId,
+      edition: 'vanilla',
       key,
       room,
       roomName: roomMeta.name,
@@ -197,8 +259,176 @@ export function buildBundles({
   return { docs, problems };
 }
 
+export function buildSveBundles(vanillaBundles, sveCtx, editorialSve = SVE_ITEM_EDITORIAL, vanillaLookups = null) {
+  const problems = [];
+  const lookups = vanillaLookups ?? {
+    objectsJson: readJsonSync('Objects.json'),
+    objectsEs: readJsonSync('Objects.es-ES.json'),
+    bigCraftablesJson: readJsonSync('BigCraftables.json'),
+    bigCraftablesEs: readJsonSync('BigCraftables.es-ES.json'),
+    fishJson: readJsonSync('Fish.json'),
+    cropsJson: readJsonSync('Crops.json'),
+  };
+
+  const sveBigCraftables = {
+    ...(sveCtx?.bigCraftables || {}),
+    ...loadSveMachinesAsBigCraftables(sveCtx?.cpDir),
+  };
+  const vanillaFishSeasons = buildFishSeasons(lookups.fishJson);
+  const vanillaCropSeasons = buildCropSeasons(lookups.cropsJson);
+  const sveCropSeasons = buildCropSeasons(sveCtx?.cropsEntries || {});
+
+  const resolveItemName = (rawId) => {
+    const cleanId = stripItemPrefix(rawId);
+    if (sveCtx?.objects && Object.hasOwn(sveCtx.objects, cleanId)) {
+      return localizedSveName(sveCtx.objects[cleanId], sveCtx.i18nEs, sveCtx.i18nEn);
+    }
+    if (lookups.objectsJson && Object.hasOwn(lookups.objectsJson, cleanId)) {
+      return localizedName(lookups.objectsJson[cleanId], OBJECT_NAME_TOKEN, lookups.objectsEs);
+    }
+    return null;
+  };
+
+  const resolveReward = (type, rawItemId) => {
+    const cleanId = stripItemPrefix(rawItemId);
+    if (type === 'BO') {
+      if (Object.hasOwn(sveBigCraftables, cleanId)) {
+        return localizedSveName(sveBigCraftables[cleanId], sveCtx.i18nEs, sveCtx.i18nEn);
+      }
+      if (lookups.bigCraftablesJson && Object.hasOwn(lookups.bigCraftablesJson, cleanId)) {
+        return localizedName(lookups.bigCraftablesJson[cleanId], BIG_CRAFTABLE_NAME_TOKEN, lookups.bigCraftablesEs);
+      }
+      return null;
+    }
+    return resolveItemName(cleanId);
+  };
+
+  const buildVariant = (edition, overridesMap = {}) => {
+    const docs = [];
+    const vanillaKeys = new Set(vanillaBundles.map((b) => b.key));
+    for (const key of Object.keys(overridesMap)) {
+      if (!vanillaKeys.has(key)) {
+        problems.push(`Bundle ${edition} ${key}: no coincide con ningun lote vanilla base`);
+      }
+    }
+
+    for (const vBundle of vanillaBundles) {
+      const overrideRow = overridesMap[vBundle.key];
+      if (!overrideRow) {
+        const cloned = structuredClone(vBundle);
+        cloned.edition = edition;
+        docs.push(cloned);
+        continue;
+      }
+
+      const [room, idText] = vBundle.key.split('/');
+      const bundleId = Number(idText);
+      const fields = String(overrideRow).split('/');
+      const roomMeta = ROOM_EDITORIAL[room];
+      if (!ROOMS.includes(room) || !Number.isInteger(bundleId) || !roomMeta) {
+        problems.push(`Bundle ${edition} ${vBundle.key}: sala o numero no reconocidos`);
+        continue;
+      }
+
+      const name = resolveSveI18n(fields[6] || fields[0], sveCtx.i18nEs, sveCtx.i18nEn);
+
+      let reward = null;
+      if (fields[1]) {
+        const [type, rawRewardId, quantity] = fields[1].split(' ');
+        const cleanRewardId = stripItemPrefix(rawRewardId);
+        const rewardName = resolveReward(type, cleanRewardId);
+        if (!rewardName) {
+          problems.push(`Bundle ${edition} ${vBundle.key}: la recompensa ${fields[1]} no se resuelve`);
+        } else {
+          reward = { type, itemId: cleanRewardId, quantity: Number(quantity), name: rewardName };
+        }
+      }
+
+      const tokens = String(fields[2] ?? '').split(' ').filter(Boolean);
+      let goldCost = null;
+      const items = [];
+      for (let i = 0; i < tokens.length; i += 3) {
+        const [rawItemId, quantity, minQuality] = tokens.slice(i, i + 3);
+        if (rawItemId === '-1') {
+          goldCost = Number(quantity);
+          continue;
+        }
+
+        const cleanId = stripItemPrefix(rawItemId);
+        const itemName = resolveItemName(cleanId);
+        if (!itemName) {
+          problems.push(`Bundle ${edition} ${vBundle.key}: el ingrediente ${rawItemId} no se resuelve`);
+          continue;
+        }
+
+        let seasons = [];
+        if (FORAGING_SEASON[fields[0]]) seasons = [FORAGING_SEASON[fields[0]]];
+        else if (sveCtx.fishSeasons?.has(cleanId)) seasons = sveCtx.fishSeasons.get(cleanId);
+        else if (vanillaFishSeasons.has(cleanId)) seasons = vanillaFishSeasons.get(cleanId);
+        else if (sveCropSeasons.has(cleanId)) seasons = sveCropSeasons.get(cleanId);
+        else if (vanillaCropSeasons.has(cleanId)) seasons = vanillaCropSeasons.get(cleanId);
+
+        let editorial = null;
+        if (cleanId.startsWith(SVE_ITEM_PREFIX)) {
+          editorial = editorialSve[cleanId] ?? null;
+          if (!editorial) {
+            problems.push(`bundleEditorialSve.js: falta editorial para ${cleanId} (${edition} ${vBundle.key})`);
+          }
+        } else {
+          const posMatch = vBundle.items[items.length];
+          if (posMatch && posMatch.itemId === cleanId) {
+            editorial = posMatch;
+          } else {
+            editorial = vBundle.items.find((it) => it.itemId === cleanId) ?? null;
+          }
+        }
+
+        items.push({
+          itemId: cleanId,
+          quantity: Number(quantity),
+          minQuality: Number(minQuality),
+          name: itemName,
+          seasons: [...new Set(seasons.map((s) => String(s).toLowerCase()))],
+          note: editorial?.note ?? null,
+          deps: editorial?.deps ? [...editorial.deps] : [],
+          noteEn: editorial?.noteEn ?? null,
+          depsEn: editorial?.depsEn ? [...editorial.depsEn] : [],
+        });
+      }
+
+      const minRequired = fields[4] ? Number(fields[4]) : null;
+      const inheritGoldEditorial = goldCost !== null && goldCost === vBundle.goldCost;
+
+      docs.push({
+        bundleId,
+        edition,
+        key: vBundle.key,
+        room,
+        roomName: roomMeta.name,
+        roomReward: roomMeta.reward,
+        name: { en: name.en || fields[0], es: name.es || name.en || fields[0] },
+        reward,
+        minRequired,
+        goldCost,
+        note: inheritGoldEditorial ? vBundle.note ?? null : null,
+        deps: inheritGoldEditorial && vBundle.deps ? [...vBundle.deps] : [],
+        noteEn: inheritGoldEditorial ? vBundle.noteEn ?? null : null,
+        depsEn: inheritGoldEditorial && vBundle.depsEn ? [...vBundle.depsEn] : [],
+        items,
+      });
+    }
+
+    return docs;
+  };
+
+  const sveNormal = buildVariant('sve', sveCtx?.bundlesRaw?.normal || {});
+  const sveHard = buildVariant('sve-hard', sveCtx?.bundlesRaw?.hard || {});
+  return { sveNormal, sveHard, problems };
+}
+
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
+  const sveMode = process.argv.includes('--sve');
 
   const [
     bundlesJson,
@@ -220,7 +450,7 @@ async function main() {
     readJson('Crops.json'),
   ]);
 
-  const { docs, problems } = buildBundles({
+  const vanillaResult = buildBundles({
     bundlesJson,
     bundlesEs,
     objectsJson,
@@ -230,6 +460,85 @@ async function main() {
     fishJson,
     cropsJson,
   });
+
+  if (sveMode) {
+    const sveCtx = await loadSveContext();
+    const { sveNormal, sveHard, problems } = buildSveBundles(
+      vanillaResult.docs,
+      sveCtx,
+      SVE_ITEM_EDITORIAL,
+      { objectsJson, objectsEs, bigCraftablesJson, bigCraftablesEs, fishJson, cropsJson }
+    );
+    const allProblems = [...vanillaResult.problems, ...problems];
+    allProblems.forEach((p) => console.warn(`Aviso: ${p}`));
+
+    const allDocs = [...sveNormal, ...sveHard];
+    console.log(`Bundles SVE construidos: ${sveNormal.length} normal (sve) + ${sveHard.length} dificil (sve-hard) = ${allDocs.length}`);
+
+    let invalidCount = 0;
+    for (const doc of allDocs) {
+      try {
+        await new Bundle(doc).validate();
+      } catch (error) {
+        invalidCount += 1;
+        console.error(`Invalido [${doc.edition}] ${doc.key} (${doc.name.en}): ${error.message}`);
+      }
+    }
+    if (invalidCount > 0) throw new Error('Hay documentos SVE que no cumplen el esquema');
+    if (allProblems.length > 0) throw new Error('Hay datos SVE sin resolver; revisa los avisos');
+
+    for (const [label, list] of [['sve', sveNormal], ['sve-hard', sveHard]]) {
+      const totalItems = list.reduce((n, d) => n + d.items.length, 0);
+      const sveItems = list.reduce((n, d) => n + d.items.filter((i) => i.itemId.startsWith(SVE_ITEM_PREFIX)).length, 0);
+      const sveWithEd = list.reduce(
+        (n, d) => n + d.items.filter((i) => i.itemId.startsWith(SVE_ITEM_PREFIX) && i.note && i.noteEn && i.deps.length > 0 && i.depsEn.length > 0).length,
+        0
+      );
+      console.log(`[${label}] Lotes: ${list.length}, ingredientes: ${totalItems}, exclusivos SVE: ${sveItems} (con editorial ES/EN: ${sveWithEd})`);
+    }
+
+    if (dryRun) {
+      console.log('Dry run: no se escribio nada en la base de datos.');
+      return;
+    }
+
+    if (sveNormal.length === 0 || sveHard.length === 0) {
+      throw new Error('No se construyeron bundles SVE validos; se aborta escritura en Atlas');
+    }
+
+    const uri = process.env.MONGODB_URI;
+    if (!uri) throw new Error('Falta MONGODB_URI en el archivo .env');
+
+    const validSveIds = sveNormal.map((d) => d.bundleId);
+    const validHardIds = sveHard.map((d) => d.bundleId);
+    const ops = allDocs.map((doc) => ({
+      replaceOne: {
+        filter: { edition: doc.edition, bundleId: doc.bundleId },
+        replacement: doc,
+        upsert: true,
+      },
+    }));
+
+    await mongoose.connect(uri, { dbName: 'junimostats' });
+    try {
+      await ensureBundleCompoundIndex(Bundle.collection);
+      await Bundle.updateMany({ edition: { $exists: false } }, { $set: { edition: 'vanilla' } });
+      // actualizacion atomica por lote para evitar dejar la coleccion vacia en produccion
+      const bulkResult = await Bundle.bulkWrite(ops, { ordered: false });
+      const delNormal = await Bundle.deleteMany({ edition: 'sve', bundleId: { $nin: validSveIds } });
+      const delHard = await Bundle.deleteMany({ edition: 'sve-hard', bundleId: { $nin: validHardIds } });
+      console.log(
+        `Sincronizados ${allDocs.length} bundles SVE en "${Bundle.collection.name}" ` +
+          `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, ` +
+          `eliminados sve: ${delNormal.deletedCount ?? 0}, eliminados sve-hard: ${delHard.deletedCount ?? 0}).`
+      );
+    } finally {
+      await mongoose.disconnect();
+    }
+    return;
+  }
+
+  const { docs, problems } = vanillaResult;
   problems.forEach((p) => console.warn(`Aviso: ${p}`));
   console.log(`Bundles construidos: ${docs.length} de ${Object.keys(bundlesJson).length}`);
 
@@ -278,7 +587,7 @@ async function main() {
   const validIds = docs.map((d) => d.bundleId);
   const ops = docs.map((doc) => ({
     replaceOne: {
-      filter: { bundleId: doc.bundleId },
+      filter: { edition: 'vanilla', bundleId: doc.bundleId },
       replacement: doc,
       upsert: true,
     },
@@ -286,9 +595,11 @@ async function main() {
 
   await mongoose.connect(uri, { dbName: 'junimostats' });
   try {
+    // etiqueta docs heredados antes de replaceOne para evitar colision si aun existe bundleId_1
+    await Bundle.updateMany({ edition: { $exists: false } }, { $set: { edition: 'vanilla' } });
     // actualizacion atomica por lote para evitar dejar la coleccion vacia en produccion
     const bulkResult = await Bundle.bulkWrite(ops, { ordered: false });
-    const deleteResult = await Bundle.deleteMany({ bundleId: { $nin: validIds } });
+    const deleteResult = await Bundle.deleteMany({ edition: 'vanilla', bundleId: { $nin: validIds } });
     console.log(
       `Sincronizados ${docs.length} bundles en "${Bundle.collection.name}" ` +
         `(insertados: ${bulkResult.upsertedCount ?? 0}, actualizados: ${bulkResult.modifiedCount ?? 0}, eliminados: ${deleteResult.deletedCount ?? 0}).`

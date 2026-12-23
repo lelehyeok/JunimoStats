@@ -159,6 +159,13 @@ select:focus-visible,
   align-items: flex-end;
 }
 
+.top-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
 .lang-switcher {
   display: inline-flex;
   align-items: center;
@@ -190,6 +197,11 @@ select:focus-visible,
   line-height: 1;
   padding: 0.05rem 0.15rem;
   cursor: pointer;
+}
+
+.lang-switcher select:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
 }
 
 .stardew-tab {
@@ -2125,6 +2137,10 @@ select option:checked {
   .stardew-tab {
     font-size: 1.2rem;
     padding: 0.45rem 0.75rem 0.6rem;
+  }
+
+  .top-bar-controls {
+    gap: 0.25rem;
   }
 
   .lang-switcher {

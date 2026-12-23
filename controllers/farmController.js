@@ -21,6 +21,8 @@ const ALLOWED_FIELDS = [
   'availableItems',
   'chestItems',
   'modsDetected',
+  'edition',
+  'bundleVariant',
   'hasFriendshipBook',
   'simulations',
 ];

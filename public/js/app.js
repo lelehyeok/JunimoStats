@@ -1,9 +1,52 @@
+const editionSelect = document.getElementById('edition-select');
+
+function pruneInvalidSimulatedCrops() {
+  if (!Array.isArray(cropsCatalog) || cropsCatalog.length === 0) return;
+  const validIds = new Set(cropsCatalog.map((c) => String(c.id)));
+  ['spring', 'summer', 'fall', 'winter'].forEach((season) => {
+    const list = state.activeCropsBySeason?.[season];
+    if (!Array.isArray(list)) return;
+    state.activeCropsBySeason[season] = list.filter(
+      (c) => c && validIds.has(String(c.id))
+    );
+  });
+}
+
+async function applyEditionChange(nextEdition) {
+  if (state.saveLoaded) {
+    if (editionSelect) editionSelect.value = state.edition;
+    return;
+  }
+  const target = nextEdition === 'sve' ? 'sve' : 'vanilla';
+  const result = await loadEditionCatalogs(target, target);
+  if (result?.stale || state.saveLoaded) return;
+  handleEditionCatalogLoadFailures(result);
+  catalogsLoaded = true;
+  if (editionSelect) editionSelect.value = state.edition;
+  pruneInvalidSimulatedCrops();
+  clearDependencyViewer();
+  const ccBundleSelectEl = document.getElementById('cc-bundle-select');
+  if (ccBundleSelectEl && ccBundleSelectEl.value !== 'all') {
+    const stillExists = ccItems.some((item) => String(item.bundleId) === String(ccBundleSelectEl.value));
+    if (!stillExists) ccBundleSelectEl.value = 'all';
+  }
+  populateVillagerSelect();
+  fillHeartsFromSave();
+  syncAllViews();
+}
+
+if (editionSelect) {
+  editionSelect.addEventListener('change', (e) => {
+    applyEditionChange(e.target.value);
+  });
+}
+
 function setHudLocked(locked) {
   const isLocked = Boolean(locked);
   state.saveLoaded = isLocked;
   const lockHint = isLocked ? t('hud.lockedHint') : '';
 
-  [budgetInput, dayInput, seasonSelect, weatherSelect].forEach((el) => {
+  [budgetInput, dayInput, seasonSelect, weatherSelect, editionSelect].forEach((el) => {
     if (!el) return;
     el.disabled = isLocked;
     el.title = lockHint;
@@ -127,7 +170,8 @@ saveFileInput.addEventListener('change', (e) => {
     showSaveError(t('xmlErrors.fileReadError'), 'xmlErrors.fileReadError');
     e.target.value = '';
   };
-  reader.onload = () => {
+  reader.onload = async () => {
+    let sessionAtStart = null;
     try {
       const parsed = parseAndValidateStardewSaveXml(reader.result);
       if (parsed.error) {
@@ -144,10 +188,57 @@ saveFileInput.addEventListener('change', (e) => {
       farmSaveInFlight = false;
       farmSyncPending = false;
       farmSessionVersion += 1;
-      state.farmToken = null;
+      sessionAtStart = farmSessionVersion;
       clearSeasonalFeedback();
       clearDependencyViewer();
       clearSaveError();
+
+      const isSve = detectSveFromSave(xml);
+      const detectedEdition = isSve ? 'sve' : 'vanilla';
+      const ccSave = parseCommunityCenterSave(xml);
+      let detectedBundleVariant = detectedEdition;
+      let resolvedModsDetected = false;
+      let hasRequiredRefs = true;
+
+      if (ccSave && getCcSaveBundleKeys(ccSave).length > 0) {
+        const bundlePromises = [fetchBundlesRaw('vanilla')];
+        if (isSve) {
+          bundlePromises.push(fetchBundlesRaw('sve'), fetchBundlesRaw('sve-hard'));
+        }
+        const bundleResults = await Promise.allSettled(bundlePromises);
+        if (sessionAtStart !== farmSessionVersion) return;
+
+        const vanillaRef = bundleResults[0]?.status === 'fulfilled' ? bundleResults[0].value : null;
+        const sveRef = isSve && bundleResults[1]?.status === 'fulfilled' ? bundleResults[1].value : null;
+        const sveHardRef = isSve && bundleResults[2]?.status === 'fulfilled' ? bundleResults[2].value : null;
+
+        hasRequiredRefs = isSve ? Boolean(vanillaRef && sveRef && sveHardRef) : Boolean(vanillaRef);
+        if (hasRequiredRefs) {
+          const resolved = resolveBundleVariantFromSave(ccSave, {
+            vanilla: vanillaRef,
+            sve: sveRef,
+            sveHard: sveHardRef,
+            edition: detectedEdition
+          });
+          detectedBundleVariant = resolved.bundleVariant;
+          resolvedModsDetected = Boolean(resolved.modsDetected);
+        }
+      }
+
+      const loadRes = await loadEditionCatalogs(detectedEdition, detectedBundleVariant);
+      if (sessionAtStart !== farmSessionVersion) return;
+      if (loadRes?.stale) {
+        e.target.value = '';
+        return;
+      }
+      handleEditionCatalogLoadFailures(loadRes);
+      catalogsLoaded = true;
+
+      state.farmToken = null;
+      state.edition = detectedEdition;
+      state.bundleVariant = detectedBundleVariant;
+      if (editionSelect) editionSelect.value = detectedEdition;
+
       setImportedFarmHeader(file.name, farmNode?.textContent?.trim() || '');
       const parsedMoney = moneyNode ? parseXmlNumber(moneyNode.textContent) : NaN;
       if (Number.isFinite(parsedMoney)) {
@@ -189,20 +280,24 @@ saveFileInput.addEventListener('change', (e) => {
       }
       state.metVillagers = friendshipNode ? new Set(friendshipEntries.map(([key]) => key)) : null;
       state.friendship = friendshipNode ? Object.fromEntries(friendshipEntries) : null;
-      state.communityCenter = parseCommunityCenterSave(xml);
+      state.communityCenter = ccSave;
       applyCommunityCenterFromSave();
+      if (state.communityCenter && (!hasRequiredRefs || loadRes?.bundlesRes?.value === false)) {
+        state.communityCenter.modsDetected = resolvedModsDetected;
+      }
       const savedSkills = parsePlayerSkillsSave(xml);
       if (savedSkills) {
         state.skills = savedSkills.skills;
         state.skillLevels = savedSkills.skillLevels;
       }
-      state.availableItems = parseAvailableItemsSave(xml);
+      state.availableItems = parseAvailableItemsSave(xml, { allowSve: isSve });
       syncChestGiftTagsFromSave();
       state.hasFriendshipBook = parseFriendshipBookSave(xml);
       const bookCheckbox = document.getElementById('calc-friendship-book');
       if (bookCheckbox) bookCheckbox.checked = state.hasFriendshipBook;
       // limpia los cultivos de ejemplo del modo libre para no guardarlos en la partida real
       state.activeCropsBySeason = createEmptyActiveCrops();
+      pruneInvalidSimulatedCrops();
       state.farmMeta = {
         gameId: getXmlDirectChild(root, 'uniqueIDForThisGame')?.textContent?.trim() || null,
         farmName: farmNode?.textContent?.trim() || file.name,
@@ -218,7 +313,9 @@ saveFileInput.addEventListener('change', (e) => {
       // limpia el input para poder volver a elegir el mismo archivo
       e.target.value = '';
     } catch {
-      showSaveError(t('xmlErrors.processError'), 'xmlErrors.processError');
+      if (sessionAtStart === null || sessionAtStart === farmSessionVersion) {
+        showSaveError(t('xmlErrors.processError'), 'xmlErrors.processError');
+      }
       e.target.value = '';
     }
   };
@@ -606,10 +703,16 @@ refreshFarmHeaderLabels();
 refreshInitialSeasonLabels();
 
 renderSkillDropdowns();
+const bootSession = farmSessionVersion;
+const bootSeq = catalogLoadSeq;
 // allSettled en vez de all para que si falla un catálogo sigan cargando los otros dos
-Promise.allSettled([loadCrops(), loadVillagers(), loadBundles()]).then(
-  async ([cropsRes, villagersRes]) => {
-    catalogsLoaded = true;
+Promise.allSettled([
+  loadCrops(state.edition, bootSeq),
+  loadVillagers(state.edition, bootSeq),
+  loadBundles(state.bundleVariant, bootSeq)
+]).then(async ([cropsRes, villagersRes]) => {
+  catalogsLoaded = true;
+  if (bootSeq === catalogLoadSeq) {
     if (cropsRes.status === 'rejected') {
       cropsLoadFailed = true;
       console.error('No se pudieron cargar los cultivos:', cropsRes.reason);
@@ -621,8 +724,10 @@ Promise.allSettled([loadCrops(), loadVillagers(), loadBundles()]).then(
       populateVillagerSelect();
       populateGiftOptions();
     }
-
-    await loadSavedFarm();
-    syncAllViews();
   }
-);
+
+  if (bootSession === farmSessionVersion && !state.saveLoaded) {
+    await loadSavedFarm();
+  }
+  syncAllViews();
+});

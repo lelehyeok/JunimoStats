@@ -73,11 +73,22 @@ function renderRelations() {
   // año de Stardew = 112 días (4 × 28); el módulo envuelve de invierno a primavera
   const seasonOrder = ['spring', 'summer', 'fall', 'winter'];
   const todayOfYear = seasonOrder.indexOf(state.season) * 28 + (state.day - 1);
+  const visibleWithBirthday = visible.filter(
+    (v) =>
+      v.birthday &&
+      typeof v.birthday.season === 'string' &&
+      seasonOrder.includes(v.birthday.season) &&
+      v.birthday.day !== null &&
+      v.birthday.day !== '' &&
+      Number.isFinite(Number(v.birthday.day))
+  );
   const daysUntilBirthday = (v) => {
-    const bdayOfYear = seasonOrder.indexOf(v.birthday.season) * 28 + (v.birthday.day - 1);
+    const bdayOfYear = seasonOrder.indexOf(v.birthday.season) * 28 + (Number(v.birthday.day) - 1);
     return (bdayOfYear - todayOfYear + 112) % 112;
   };
-  const todayBdays = visible.filter((v) => v.birthday.season === state.season && v.birthday.day === state.day);
+  const todayBdays = visibleWithBirthday.filter(
+    (v) => v.birthday.season === state.season && Number(v.birthday.day) === state.day
+  );
   const bdayBanner = document.getElementById('birthday-banner');
   if (bdayBanner) {
     if (todayBdays.length > 0) {
@@ -91,7 +102,7 @@ function renderRelations() {
     }
   }
 
-  const nextBday = [...visible].sort((a, b) => daysUntilBirthday(a) - daysUntilBirthday(b))[0];
+  const nextBday = [...visibleWithBirthday].sort((a, b) => daysUntilBirthday(a) - daysUntilBirthday(b))[0];
   const kpiNextBdayEl = document.getElementById('kpi-next-bday');
   const kpiBdayCard = kpiNextBdayEl?.closest?.('.kpi-slot');
   if (nextBday) {
@@ -297,14 +308,21 @@ function updateHeartCalculator() {
   const isBirthdayToday = Boolean(
     villager && villager.birthday &&
     villager.birthday.season === state.season &&
-    villager.birthday.day === state.day
+    Number(villager.birthday.day) === state.day
   );
   const birthdayCheckbox = document.getElementById('calc-include-birthday');
   if (birthdayCheckbox) {
     birthdayCheckbox.disabled = !isBirthdayToday;
     if (!isBirthdayToday) {
       birthdayCheckbox.checked = false;
-      const bdayText = villager?.birthday
+      const hasBday = Boolean(
+        villager?.birthday &&
+        typeof villager.birthday.season === 'string' &&
+        villager.birthday.day !== null &&
+        villager.birthday.day !== '' &&
+        Number.isFinite(Number(villager.birthday.day))
+      );
+      const bdayText = hasBday
         ? t('rel.birthdaySeasonDay', {
             season: getSeasonName(villager.birthday.season),
             day: villager.birthday.day
@@ -312,7 +330,7 @@ function updateHeartCalculator() {
         : '';
       birthdayCheckbox.title = bdayText
         ? t('rel.bdayOnlyTooltip', { date: bdayText })
-        : '';
+        : (villager ? t('rel.noBirthday') : '');
     } else {
       birthdayCheckbox.title = t('rel.bdayTodayTooltip', { name: villager.name });
     }
